@@ -163,11 +163,11 @@ func main() {
 		}
 	}
 	deviceID := flag.String("device-id", deviceIDDefault, "unique device ID")
-	connPassword := flag.String("password", "", "connection password (or QWDTT_PASSWORD in the environment)")
+	connPassword := flag.String("password", "", "connection password (or QWDTT_PASSWORD/MRTT_PASSWORD under netifd)")
 	rateDown := flag.Int("rate-down", 0, "per-session download limit from the relay, in Kbit/s (0 = unlimited)")
 	rateUp := flag.Int("rate-up", 0, "per-session upload limit to the relay, in Kbit/s (0 = unlimited)")
-	vkClientID := flag.String("vk-client-id", "", "VK application id for the anonymous path, replacing the built-in pair (or QWDTT_VK_CLIENT_ID)")
-	vkClientSecret := flag.String("vk-client-secret", "", "VK application secret to go with -vk-client-id (or QWDTT_VK_CLIENT_SECRET)")
+	vkClientID := flag.String("vk-client-id", "", "VK application id for the anonymous path, replacing the built-in pair (or the matching QWDTT/MRTT environment variable)")
+	vkClientSecret := flag.String("vk-client-secret", "", "VK application secret to go with -vk-client-id (or the matching QWDTT/MRTT environment variable)")
 	captchaModeDefault := fileConfig.CaptchaMode
 	if captchaModeDefault == "" {
 		captchaModeDefault = "auto"
@@ -213,11 +213,12 @@ func main() {
 	rawTunSelfTest := flag.String("rawtun-self-test", "", "create a temporary OpenWrt RAW TUN with this IPv4 address")
 	rawTunSelfTestDuration := flag.Duration("rawtun-self-test-duration", 5*time.Second, "temporary RAW TUN self-test duration")
 	parseLinkOnly := flag.Bool("parse-link", false, "read a qwdtt:// or wdtt:// link on stdin, print its settings for -mode (and -notls) as JSON, and exit")
+	mrttOnlyLink := flag.Bool("mrtt-only", false, "with -parse-link, accept only an mrtt:// link")
 	vkSessionAction := flag.String("vk-session", "", "read a VK session cookie on stdin, then check it (check) or start a VK call with it (new-call), print the result as JSON, and exit")
 
 	flag.Parse()
 	if *parseLinkOnly {
-		os.Exit(runParseLink(*connMode, *noDTLS))
+		os.Exit(runParseLink(*connMode, *noDTLS, *mrttOnlyLink))
 	}
 	if *vkSessionAction != "" {
 		setupGlobalResolver(*goDNS)
@@ -308,9 +309,21 @@ func main() {
 	//
 	// netifd passes the interface's own settings in the environment, so they
 	// outrank the JSON file the interface may still name.
-	*connPassword = cmp.Or(*connPassword, os.Getenv("QWDTT_PASSWORD"), fileConfig.Password)
-	*vkClientID = cmp.Or(*vkClientID, os.Getenv("QWDTT_VK_CLIENT_ID"), fileConfig.VKClientID)
-	*vkClientSecret = cmp.Or(*vkClientSecret, os.Getenv("QWDTT_VK_CLIENT_SECRET"), fileConfig.VKClientSec)
+	*connPassword = cmp.Or(*connPassword, netifdEnv("PASSWORD"), fileConfig.Password)
+	*vkClientID = cmp.Or(*vkClientID, netifdEnv("VK_CLIENT_ID"), fileConfig.VKClientID)
+	*vkClientSecret = cmp.Or(*vkClientSecret, netifdEnv("VK_CLIENT_SECRET"), fileConfig.VKClientSec)
+	serverAccess := cmp.Or(netifdEnv("SERVER_ACCESS"), fileConfig.ServerAccess)
+	if !*checkHashes {
+		activeTurnBinding, err = newTurnBinding(*peerAddr, *connPassword, serverAccess)
+		if err != nil {
+			log.Fatalf("[CLIENT] MRTT server binding: %v", err)
+		}
+		if activeTurnBinding != nil && activeTurnBinding.auto {
+			activeVkAuthMode = setVkAuthMode(vkAuthModeTeams)
+		} else if activeTurnBinding != nil {
+			activeVkAuthMode = setVkAuthMode("server")
+		}
+	}
 	if (*vkClientID == "") != (*vkClientSecret == "") {
 		log.Fatal("[CLIENT] -vk-client-id and -vk-client-secret go together")
 	}
@@ -320,7 +333,10 @@ func main() {
 	}
 
 	// From the environment only, never an argument: it is a whole VK login.
-	vkSessionCookie = strings.TrimSpace(os.Getenv("QWDTT_VK_COOKIE"))
+	vkSessionCookie = strings.TrimSpace(netifdEnv("VK_COOKIE"))
+	if activeTurnBinding != nil {
+		vkSessionCookie = ""
+	}
 	if activeVkAuthMode == vkAuthModeTeams {
 		// A VK Teams guest needs no VK login; a cookie left in the
 		// configuration must not switch the worker plan to the logged-in one.
@@ -335,6 +351,10 @@ func main() {
 	if activeVkAuthMode == vkAuthModeTeams {
 		setTeamsCacheFile(*teamsCache)
 		// The client creates its own call: links passed in are not used.
+		*vkHash = teamsLinkPlaceholder
+		hashes = []string{teamsLinkPlaceholder}
+	}
+	if activeTurnBinding != nil && len(hashes) == 0 {
 		*vkHash = teamsLinkPlaceholder
 		hashes = []string{teamsLinkPlaceholder}
 	}
@@ -356,7 +376,7 @@ func main() {
 		log.Printf("[CLIENT] VK anon path: %s", activeVkAnonPath)
 	}
 
-	if *peerAddr == "" || *vkHash == "" {
+	if *peerAddr == "" || (*vkHash == "" && activeTurnBinding == nil) {
 		log.Fatal("[CLIENT] -peer and -vk are required")
 	}
 
@@ -370,7 +390,7 @@ func main() {
 	}
 
 	if *connPassword == "" {
-		log.Fatal("[CLIENT] -password or QWDTT_PASSWORD is required: every packet is sealed with a key derived from it")
+		log.Fatalf("[CLIENT] -password or %s is required: every packet is sealed with a key derived from it", netifdEnvName("PASSWORD"))
 	}
 
 	wrapKey, err := deriveWrapKey(*connPassword)
@@ -659,6 +679,11 @@ func main() {
 				log.Printf("[CONFIG] Error saving: %v", err)
 			} else {
 				log.Printf("[CONFIG] Saved to %s", confPath)
+				if netifdManaged && activeConnMode == "vpn" {
+					if err := notifyNetifdWGConfig(); err != nil {
+						log.Printf("[WIREGUARD] Automatic carrier setup failed: %v", err)
+					}
+				}
 			}
 
 			if activeConnMode == "socks" {

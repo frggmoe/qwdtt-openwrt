@@ -5,8 +5,8 @@
 #
 #   sh <(wget -O - https://raw.githubusercontent.com/code2fingers/qwdtt-openwrt/main/install.sh)
 #
-# It adds the signed feed and its trust key, then installs the client and the
-# LuCI page. Both package managers are served: 25.12
+# It adds the signed feed and its trust key, then installs the qWDTT and MRTT
+# clients and LuCI pages. Both package managers are served: 25.12
 # and later read an apk index, 24.10 an opkg one, from separate paths under
 # the same site.
 #
@@ -27,8 +27,8 @@ APK_KEY_DEST=/etc/apk/keys/qwdtt.pem
 APK_FEED_LIST=/etc/apk/repositories.d/qwdtt.list
 OPKG_FEED_CONF=/etc/opkg/qwdtt.conf
 
-CORE_PKGS="qwdtt-client luci-proto-qwdtt"
-I18N_PKG="luci-i18n-qwdtt-ru"
+CORE_PKGS="qwdtt-client luci-proto-qwdtt mrtt-client luci-app-mrtt"
+I18N_PKGS="luci-i18n-qwdtt-ru luci-i18n-mrtt-ru"
 
 WANT_I18N=1
 
@@ -40,7 +40,7 @@ usage() {
 	cat <<EOF
 Usage: install.sh [-en] [-b URL] [-h]
 
-  -en       do not install the Russian LuCI translation ($I18N_PKG)
+  -en       do not install Russian LuCI translations ($I18N_PKGS)
   -b URL    override the feed base URL (for testing against a sandbox feed)
   -h        show this help
 
@@ -123,8 +123,10 @@ install_via_feed() {
 	apk add --upgrade $CORE_PKGS
 
 	if [ "$WANT_I18N" = 1 ]; then
-		apk add --upgrade "$I18N_PKG" ||
-			warn "could not install $I18N_PKG (translation only; skipping)"
+		for package in $I18N_PKGS; do
+			apk add --upgrade "$package" ||
+				warn "could not install $package (translation only; skipping)"
+		done
 	fi
 
 	msg "done."
@@ -180,10 +182,12 @@ install_via_opkg() {
 	opkg upgrade $CORE_PKGS
 
 	if [ "$WANT_I18N" = 1 ]; then
-		opkg install "$I18N_PKG" ||
-			warn "could not install $I18N_PKG (translation only; skipping)"
-		opkg upgrade "$I18N_PKG" ||
-			warn "could not upgrade $I18N_PKG (translation only; skipping)"
+		for package in $I18N_PKGS; do
+			opkg install "$package" ||
+				warn "could not install $package (translation only; skipping)"
+			opkg upgrade "$package" ||
+				warn "could not upgrade $package (translation only; skipping)"
+		done
 	fi
 
 	msg "done."
@@ -194,7 +198,7 @@ post_install_hint() {
 	cat <<'EOF'
 
 Next steps
-  1. Add the tunnel. It is an interface now, so in LuCI it is
+  qWDTT: add the tunnel. It is an interface now, so in LuCI it is
      Network -> Interfaces -> Add new interface, protocol qWDTT. Over UCI:
 
        uci set network.qwdtt0=interface
@@ -205,7 +209,11 @@ Next steps
        uci set network.qwdtt0.device_id='DEVICE_ID'
        uci set network.qwdtt0.password='CONNECTION_PASSWORD'
 
-  2. Send the LAN into it:
+  For MRTT, open Applications -> Services -> MRTT, add a WireGuard service,
+  import its mrtt:// link, and set a unique device ID. MRTT uses a separate
+  client package and firewall namespace so it can coexist with qWDTT.
+
+  To send qWDTT LAN traffic into its RAW tunnel:
 
        uci set network.qwdtt0_rule=rule
        uci set network.qwdtt0_rule.in='lan'

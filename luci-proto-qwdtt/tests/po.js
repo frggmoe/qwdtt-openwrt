@@ -15,6 +15,8 @@ const PAIRS = [
 	  'luci-proto-qwdtt/po/ru/qwdtt.po' ],
 	[ 'luci-proto-qwdtt/htdocs/luci-static/resources/view/qwdtt/status.js',
 	  'luci-proto-qwdtt/po/ru/qwdtt-status.po' ],
+	[ 'luci-app-mrtt/htdocs/luci-static/resources/view/mrtt/services.js',
+	  'luci-app-mrtt/po/ru/mrtt.po' ],
 ];
 
 function sources(path) {

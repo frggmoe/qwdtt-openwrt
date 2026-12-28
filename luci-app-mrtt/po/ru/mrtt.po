@@ -1,0 +1,111 @@
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Project-Id-Version: luci-app-mrtt\n"
+"Language: ru\n"
+"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
+
+msgid "Add WireGuard relay"
+msgstr "Добавить ретранслятор WireGuard"
+
+msgid "Import the MRTT link. Its server keeps the linked account; no account credentials are stored on the router."
+msgstr "Импортируйте ссылку MRTT. Сервер хранит привязанный аккаунт; данные аккаунта на роутере не сохраняются."
+
+msgid "Service name (max 12 characters)"
+msgstr "Имя сервиса (не более 12 символов)"
+
+msgid "MRTT link"
+msgstr "Ссылка MRTT"
+
+msgid "Paste an MRTT link first."
+msgstr "Сначала вставьте ссылку MRTT."
+
+msgid "Reading link…"
+msgstr "Чтение ссылки…"
+
+msgid "The link could not be read."
+msgstr "Не удалось прочитать ссылку."
+
+msgid "The link contains the admin API port; the default WireGuard port will be used."
+msgstr "Ссылка содержит порт административного API; будет использован стандартный порт WireGuard."
+
+msgid "Link imported. Set a unique device ID, then save."
+msgstr "Ссылка импортирована. Укажите уникальный ID устройства и сохраните настройки."
+
+msgid "Import link"
+msgstr "Импортировать ссылку"
+
+msgid "Only WireGuard relay mode is created here."
+msgstr "Здесь создаются только ретрансляторы WireGuard."
+
+msgid "Server host"
+msgstr "Адрес сервера"
+
+msgid "Server UDP port"
+msgstr "UDP-порт сервера"
+
+msgid "Local relay port"
+msgstr "Локальный порт ретранслятора"
+
+msgid "Connection password"
+msgstr "Пароль подключения"
+
+msgid "Route LAN through this tunnel"
+msgstr "Направлять LAN через этот туннель"
+
+msgid "Only one MRTT service can be the default route for the LAN."
+msgstr "Только один сервис MRTT может быть маршрутом по умолчанию для LAN."
+
+msgid "Unique device ID"
+msgstr "Уникальный ID устройства"
+
+msgid "Workers"
+msgstr "Воркеры"
+
+msgid "The client starts workers in groups of 9; use 9, 18, …, up to 108."
+msgstr "Клиент запускает воркеры группами по 9; укажите 9, 18, …, до 108."
+
+msgid "Use a service name of 1–12 letters, digits or underscores."
+msgstr "Имя сервиса должно содержать от 1 до 12 латинских букв, цифр или подчёркиваний."
+
+msgid "That service name is already in use."
+msgstr "Это имя сервиса уже используется."
+
+msgid "Enter a valid server host."
+msgstr "Укажите корректный адрес сервера."
+
+msgid "Server and local ports must be between 1 and 65535."
+msgstr "Порты сервера и локального ретранслятора должны быть от 1 до 65535."
+
+msgid "Enter a connection password without control characters."
+msgstr "Укажите пароль подключения без управляющих символов."
+
+msgid "Enter a unique device ID."
+msgstr "Укажите уникальный ID устройства."
+
+msgid "Workers must be a multiple of 9 between 9 and 108."
+msgstr "Количество воркеров должно быть кратно 9 и находиться в диапазоне от 9 до 108."
+
+msgid "The device ID or local relay port is already used by %s."
+msgstr "ID устройства или локальный порт ретранслятора уже используется сервисом %s."
+
+msgid "Save and apply"
+msgstr "Сохранить и применить"
+
+msgid "Remove this MRTT WireGuard service and its generated carrier?"
+msgstr "Удалить этот сервис MRTT WireGuard и созданный для него интерфейс?"
+
+msgid "Remove"
+msgstr "Удалить"
+
+msgid "MRTT WireGuard services"
+msgstr "Сервисы MRTT WireGuard"
+
+msgid "Manage MRTT server links and WireGuard relays here. The relay creates and repairs its WireGuard interface, routes and firewall rules when the server configuration arrives."
+msgstr "Управляйте ссылками серверов MRTT и ретрансляторами WireGuard. При получении конфигурации сервера ретранслятор создаст или восстановит интерфейс WireGuard, маршруты и правила брандмауэра."
+
+msgid "No WireGuard relay services are configured yet."
+msgstr "Сервисы WireGuard пока не настроены."
+
+msgid "Add service"
+msgstr "Добавить сервис"

@@ -42,7 +42,7 @@ jobs:
         run: |
           set -eu
 
-          MKS="qwdtt-client/Makefile luci-proto-qwdtt/Makefile"
+          MKS="qwdtt-client/Makefile luci-proto-qwdtt/Makefile mrtt-client/Makefile luci-app-mrtt/Makefile"
           cur=""
           for mk in $MKS; do
             v=$(sed -n 's/^PKG_VERSION:=[[:space:]]*//p' "$mk" | tr -d '[:space:]')
@@ -155,14 +155,14 @@ jobs:
           for d in staged/*/qwdtt; do
             arch=$(basename "$(dirname "$d")")
 
-            if ls "$d"/qwdtt-client-*.apk >/dev/null 2>&1; then
+            if compgen -G "$d/*-client-*.apk" >/dev/null; then
               mkdir -p "site/releases/25.12/$arch"
-              cp "$d"/qwdtt-client-*.apk noarch-apk/*.apk "site/releases/25.12/$arch/"
+              cp "$d"/*-client-*.apk noarch-apk/*.apk "site/releases/25.12/$arch/"
             fi
 
-            if ls "$d"/qwdtt-client_*.ipk >/dev/null 2>&1; then
+            if compgen -G "$d/*-client_*.ipk" >/dev/null; then
               mkdir -p "site/releases/24.10/$arch"
-              cp "$d"/qwdtt-client_*.ipk noarch-ipk/*.ipk "site/releases/24.10/$arch/"
+              cp "$d"/*-client_*.ipk noarch-ipk/*.ipk "site/releases/24.10/$arch/"
             fi
           done
           find site -type f \( -name '*.apk' -o -name '*.ipk' \) | sort
@@ -297,7 +297,7 @@ jobs:
       # fold the arch in from the path.
       - name: Name the client packages after their architecture
         run: |
-          for f in dist/*/qwdtt/qwdtt-client-*.apk; do
+          for f in dist/*/qwdtt/{qwdtt-client,mrtt-client}-*.apk; do
             [ -e "$f" ] || continue
             arch=$(basename "$(dirname "$(dirname "$f")")")
             mv "$f" "dist/$(basename "$f" .apk)-$arch.apk"
@@ -343,14 +343,14 @@ jobs:
           TAG: ${{ needs.version.outputs.tag }}
         run: |
           base="https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG"
-          noarch="luci-proto-qwdtt luci-i18n-qwdtt-ru"
+          noarch="luci-proto-qwdtt luci-i18n-qwdtt-ru luci-app-mrtt luci-i18n-mrtt-ru"
           names=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" \
                     --json assets -q '.assets[].name')
 
           # Targets come from the client .ipk names rather than a list: an unknown arch would
           # otherwise be sorted as noarch.
           arches=$(echo "$names" |
-                   sed -n 's/^qwdtt-client_[^_]*_\(.*\)\.ipk$/\1/p' | sort -u)
+                   sed -n 's/^\(qwdtt-client\|mrtt-client\)_[^_]*_\(.*\)\.ipk$/\2/p' | sort -u)
           test -n "$arches" || { echo "no client packages found in the release"; exit 1; }
           echo "targets: $(echo $arches | tr '\n' ' ')"
 
@@ -379,7 +379,7 @@ jobs:
             [ -z "$changelog" ] || printf '%s\n\n' "$changelog"
             echo "### Packages"
             echo
-            echo "Install \`qwdtt-client\` package for your target and packages from the last **All** row."
+            echo "Install \`qwdtt-client\` and \`mrtt-client\` packages for your target, plus packages from the last **All** row."
             echo
             echo "<table>"
             echo "<tr><th>Target</th><th>IPK</th><th>APK (OpenWrt 25.12+)</th></tr>"

@@ -3,10 +3,9 @@
 set -eu
 
 FEEDNAME=qwdtt
-# Both, on both SDKs. qwdtt-client would come in as a dependency of
-# luci-proto-qwdtt anyway, but naming it explicitly is what makes it asserted
-# below, and keeps it building if that dependency ever goes away.
-PACKAGES='luci-proto-qwdtt qwdtt-client'
+# All packages, on both SDKs. The LuCI packages depend on their clients anyway,
+# but naming every package is what makes the build assert all four outputs.
+PACKAGES='luci-proto-qwdtt qwdtt-client luci-app-mrtt mrtt-client'
 # The '#v11' is a git ref for docker build, and it pins the same tag the
 # workflow does. Without it this tracked the action's default branch while CI
 # tracked whatever it had at the time, so the two could diverge silently.
@@ -50,8 +49,9 @@ usage: ./build.sh <command> [package...]
 
 Naming packages builds only those:
 
-  ./build.sh apk qwdtt-client       just the client and the protocol handler
-  ./build.sh apk luci-proto-qwdtt   just the web interface (and its translations)
+  ./build.sh apk qwdtt-client       just the qWDTT client and protocol
+  ./build.sh apk mrtt-client        just the MRTT client and protocol
+  ./build.sh apk luci-app-mrtt      just the MRTT web interface
 
 Expect a modest saving, not a fast loop. Most of a local run is fixed SDK
 setup -- feeds, defconfig and the toolchain -- which happens whatever is
@@ -87,13 +87,13 @@ build() {
 		_pkgs="$*"
 	fi
 
-	# qwdtt-client installs a prebuilt binary, and luci-proto-qwdtt depends on
-	# it, so the SDK needs one staged whatever is being built. Both SDKs here
-	# are x86_64.
-	echo "--- cross-compiling the client"
+	# Both client packages install prebuilt binaries, so stage them before the
+	# SDK build. Both SDKs here are x86_64.
+	echo "--- cross-compiling the clients"
 	( cd client && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
 		go build -tags=openwrt -trimpath -ldflags="-s -w" \
 		-o ../qwdtt-client/files/qwdtt-client . )
+	cp qwdtt-client/files/qwdtt-client mrtt-client/files/mrtt-client
 	# One output directory per SDK. `all` calls this twice and the entrypoint
 	# ends with `mv bin/ /artifacts/`, so a single shared directory can only go
 	# wrong both ways: cleaned before each build the second run deletes the
@@ -127,7 +127,10 @@ build() {
 	# has to be expected here instead.
 	_expect=$_pkgs
 	case " $_pkgs " in
-	*" luci-proto-$FEEDNAME "*) _expect="$_pkgs luci-i18n-$FEEDNAME-ru" ;;
+	*" luci-proto-$FEEDNAME "*) _expect="$_expect luci-i18n-$FEEDNAME-ru" ;;
+	esac
+	case " $_pkgs " in
+	*" luci-app-mrtt "*) _expect="$_expect luci-i18n-mrtt-ru" ;;
 	esac
 
 	for _want in $_expect; do

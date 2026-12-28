@@ -304,6 +304,8 @@ port=$(get peer_port)
 lport=$(get listen_port)
 pass=$(get password)
 hashes=$(get 'hashes[*]')
+server_access=$(get server_access)
+workers=$(get workers)
 
 existing=" $(uci -q get "network.$IFACE.hash" || true) "
 added=0
@@ -373,6 +375,12 @@ uci set "$s.peer_host=$host"
 if [ -n "$port" ]; then uci set "$s.peer_port=$port"; else uci -q delete "$s.peer_port" || true; fi
 uci_secret "$s.password" "$pass"
 pass=
+if [ -n "$server_access" ]; then
+	uci_secret "$s.server_access" "$server_access"
+else
+	uci -q delete "$s.server_access" || true
+fi
+if [ -n "$workers" ]; then uci set "$s.workers=$workers"; fi
 for h in $hashes; do
 	case "$existing" in *" $h "*) continue ;; esac
 	uci add_list "$s.hash=$h"
@@ -447,8 +455,15 @@ key=$(sed -n 's/^PrivateKey *= *//p' "$conf")
 addrs=$(sed -n 's/^Address *= *//p' "$conf" | tr ',' ' ')
 pub=$(sed -n 's/^PublicKey *= *//p' "$conf")
 psk=$(sed -n 's/^PresharedKey *= *//p' "$conf")
+allowed=$(sed -n 's/^AllowedIPs *= *//p' "$conf")
+mtu=$(sed -n 's/^MTU *= *//p' "$conf")
+keepalive=$(sed -n 's/^PersistentKeepalive *= *//p' "$conf")
 [ -n "$key" ] && [ -n "$addrs" ] && [ -n "$pub" ] ||
 	die "$(L "$conf is not a WireGuard config this can read." "$conf - не конфигурация WireGuard, которую удалось бы прочитать.")"
+mtu=${mtu:-1280}
+keepalive=${keepalive:-25}
+allowed=${allowed:-0.0.0.0/0}
+case "$mtu:$keepalive" in *[!0-9:]*|:*) die "$(L "$conf has an invalid MTU or keepalive." "$conf содержит неверный MTU или keepalive.")" ;; esac
 
 lp=$(uci -q get "$s.listen_port" || echo 9000)
 if [ -z "$(uci -q get "network.$c")" ]; then
@@ -473,22 +488,32 @@ if [ -n "$psk" ]; then uci_secret "network.$p.preshared_key" "$psk"; else uci -q
 uci set "network.$p.endpoint_host=127.0.0.1"
 uci set "network.$p.endpoint_port=$lp"
 
-if [ "$carrier_new" = 1 ]; then
-	table=$(free_table)
-	uci set "network.$c.mtu=1280"
-	uci set "network.$c.ip4table=$table"
-	uci set "network.$p.persistent_keepalive=25"
-	uci add_list "network.$p.allowed_ips=0.0.0.0/0"
-	uci set "network.$p.route_allowed_ips=1"
-	add_rule "${c}_rule" "$table"
+table=$(uci -q get "network.$c.ip4table" || free_table)
+uci set "network.$c.mtu=$mtu"
+uci set "network.$c.ip4table=$table"
+uci set "network.$p.persistent_keepalive=$keepalive"
+uci -q delete "network.$p.allowed_ips" || true
+for ip in $(printf '%s' "$allowed" | tr ',' ' '); do
+	uci add_list "network.$p.allowed_ips=$ip"
+done
+uci set "network.$p.route_allowed_ips=1"
 
-	uci set "firewall.${c}_nat=nat"
-	uci set "firewall.${c}_nat.name=$c-masq"
-	uci set "firewall.${c}_nat.family=ipv4"
-	uci set "firewall.${c}_nat.src=qwdtt"
-	uci set "firewall.${c}_nat.device=$c"
-	uci set "firewall.${c}_nat.target=MASQUERADE"
+rule="${c}_rule"
+if [ -z "$(uci -q get "network.$rule")" ]; then
+	add_rule "$rule" "$table"
+else
+	uci set "network.$rule.in=lan"
+	uci set "network.$rule.lookup=$table"
+	[ -n "$(uci -q get "network.$rule.priority")" ] ||
+		uci set "network.$rule.priority=$(free_priority)"
 fi
+
+uci set "firewall.${c}_nat=nat"
+uci set "firewall.${c}_nat.name=$c-masq"
+uci set "firewall.${c}_nat.family=ipv4"
+uci set "firewall.${c}_nat.src=qwdtt"
+uci set "firewall.${c}_nat.device=$c"
+uci set "firewall.${c}_nat.target=MASQUERADE"
 # Off the zone's qwdtt+ pattern, it joins by name, as qwdtt-up.sh has a relay do.
 case "$c" in
 qwdtt*) ;;
@@ -499,6 +524,7 @@ uci commit firewall
 /etc/init.d/firewall reload >/dev/null 2>&1 || true
 uci commit network
 /etc/init.d/network reload
+ifdown "$c" 2>/dev/null || true
 ifup "$c"
 if [ "$carrier_new" = 1 ]; then
 	msg "$(L "$c: WireGuard interface added, routing the LAN through $IFACE." "$c: интерфейс WireGuard добавлен, трафик LAN идет через $IFACE.")"

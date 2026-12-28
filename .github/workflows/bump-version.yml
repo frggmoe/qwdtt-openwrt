@@ -1,4 +1,4 @@
-# Bumps PKG_VERSION in both packages and opens the release PR; merging it is the release.
+# Bumps PKG_VERSION in all packages and opens the release PR; merging it is the release.
 # Needs "Allow GitHub Actions to create and approve pull requests" on the repository.
 ---
 name: Bump version
@@ -42,9 +42,9 @@ jobs:
             exit 1
           fi
 
-          MKS="qwdtt-client/Makefile luci-proto-qwdtt/Makefile"
+          MKS="qwdtt-client/Makefile luci-proto-qwdtt/Makefile mrtt-client/Makefile luci-app-mrtt/Makefile"
 
-          # The two Makefiles must already agree; a bump would carry a disagreement forward.
+          # Package Makefiles must already agree; a bump would carry a disagreement forward.
           cur=""
           for mk in $MKS; do
             v=$(sed -n 's/^PKG_VERSION:=[[:space:]]*//p' "$mk" | tr -d '[:space:]')
@@ -103,6 +103,8 @@ jobs:
 
           - \`qwdtt-client\`
           - \`luci-proto-qwdtt\`
+          - \`mrtt-client\`
+          - \`luci-app-mrtt\`
 
           Merging this PR will publish version: \`$new\`
 

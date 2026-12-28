@@ -40,7 +40,11 @@ func profileStatePath() string {
 	if !netifdManaged || iface == "" {
 		return profileFile
 	}
-	return filepath.Join("/etc/qwdtt", iface, profileFile)
+	stateDir := "/etc/qwdtt"
+	if netifdIsMRTT() {
+		stateDir = "/etc/mrtt"
+	}
+	return filepath.Join(stateDir, iface, profileFile)
 }
 
 func LoadProfileFromDisk() (*SavedProfile, error) {

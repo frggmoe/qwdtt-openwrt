@@ -1,0 +1,37 @@
+'use strict';
+
+import { mkdir, open, popen, unlink } from 'fs';
+
+const SECRETDIR = '/var/run/mrtt-secret';
+
+const methods = {
+	parseLink: {
+		args: { link: '', mode: '', no_dtls: false },
+		call: function(req) {
+			const path = `${SECRETDIR}/link`;
+			mkdir(SECRETDIR, 0700);
+			const fd = open(path, 'w');
+			if (!fd)
+				return { error: 'Cannot create the temporary link file' };
+			fd.write(`${req.args?.link ?? ''}`);
+			fd.close();
+
+			const proc = popen('/usr/bin/mrtt-client -parse-link -mrtt-only -mode vpn' +
+				(req.args?.no_dtls ? ' -notls' : '') + ` < ${path} 2>&1`);
+			const text = trim(proc?.read('all') ?? '');
+			const status = proc?.close();
+			unlink(path);
+
+			let settings;
+			if (status == 0) {
+				try { settings = json(text); } catch (e) {}
+			}
+			if (!settings)
+				return { error: split(text, '\n')[0] || 'The link could not be read' };
+
+			return { settings: settings };
+		}
+	}
+};
+
+return { 'luci.mrtt': methods };

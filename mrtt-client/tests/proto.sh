@@ -1,0 +1,126 @@
+#!/bin/sh
+set -eu
+
+SECTION=mrtt0
+SECTIONS="mrtt0 mrtt1 qwdtt0"
+CFG='mrtt0.proto=mrtt
+mrtt0.mode=wireguard
+mrtt0.peer_host=server.example
+mrtt0.password=secret
+mrtt0.server_access=bound-token
+mrtt0.device_id=router-one
+mrtt0.hash=vkteams
+mrtt0.listen_port=9000
+mrtt1.proto=mrtt
+mrtt1.mode=wireguard
+mrtt1.peer_host=server.example
+mrtt1.password=secret
+mrtt1.device_id=router-two
+mrtt1.listen_port=9001
+qwdtt0.proto=qwdtt
+qwdtt0.device_id=router-three
+qwdtt0.listen_port=9000
+'
+
+cfg() { printf '%s\n' "$CFG" | sed -n "s/^$1\\.$2=//p" | head -n 1; }
+set_cfg() {
+	CFG=$(printf '%s\n' "$CFG" | sed "/^$1=/d")
+	CFG="$CFG
+$1=$2"; }
+config_load() { :; }
+config_get() {
+	eval "$1=\"\$(cfg \"\$2\" \"\$3\")\""
+	eval "[ -n \"\$$1\" ] || $1=\${4:-}"
+}
+config_get_bool() { config_get "$@"; }
+config_foreach() {
+	local fn="$1" section
+	shift 2
+	for section in $SECTIONS; do
+		"$fn" "$section" "$@"
+	done
+}
+json_get_vars() {
+	local name
+	for name in "$@"; do
+		eval "$name=\"\$(cfg \"\$SECTION\" \"\$name\")\""
+	done
+}
+json_get_values() { eval "$1=\"\$(cfg \"\$SECTION\" \"\$2\")\""; }
+logger() { :; }
+uci() {
+	[ "${1:-}" = -q ] && shift
+	case "${1:-}" in
+	get)
+		case "$2" in
+		'system.@system[0].zonename') echo UTC ;;
+		network.*.proto) section=${2#network.}; cfg "${section%.proto}" proto ;;
+		*) return 1 ;;
+		esac ;;
+	esac
+}
+proto_config_add_string() { :; }
+proto_config_add_int() { :; }
+proto_config_add_boolean() { :; }
+proto_config_add_array() { :; }
+proto_export() { printf 'export: %s\n' "$1"; }
+proto_notify_error() { printf 'refused: %s\n' "$2"; }
+proto_block_restart() { :; }
+proto_run_command() { shift; printf 'run: %s\n' "$*"; }
+proto_kill_command() { :; }
+
+INCLUDE_ONLY=1
+MRTT_RUN_DIR=$(mktemp -d)
+trap 'rm -rf "$MRTT_RUN_DIR"' EXIT
+export MRTT_RUN_DIR
+. ./mrtt-client/files/mrtt.sh
+
+relay_device() { printf 'device: %s\n' "$1"; }
+
+fail() {
+	echo "$*" >&2
+	exit 1
+}
+
+got=$(proto_mrtt_setup mrtt0)
+case "$got" in
+	*"export: MRTT_NETIFD=1"*"export: MRTT_PASSWORD=secret"*"export: MRTT_SERVER_ACCESS=bound-token"*) ;;
+	*) fail "MRTT-specific runtime marker or credentials were not exported: $got" ;;
+esac
+case "$got" in
+	*"device: mrtt0"*"run: /usr/bin/mrtt-client -netifd -mode vpn -listen 127.0.0.2:9000 -peer server.example:56000"*) ;;
+	*) fail "WireGuard-only setup did not create the isolated endpoint: $got" ;;
+esac
+
+# A qWDTT relay may use the same port because it binds 127.0.0.1, not MRTT's
+# 127.0.0.2.
+case "$got" in *"refused: DUPLICATE_LISTEN_PORT"*) fail "qWDTT's independent local port blocked MRTT" ;; esac
+
+SECTION=mrtt1
+got=$(proto_mrtt_setup mrtt1)
+case "$got" in
+	*"run: /usr/bin/mrtt-client -netifd -mode vpn -listen 127.0.0.2:9001"*) ;;
+	*) fail "a second MRTT service did not receive its own relay port: $got" ;;
+esac
+SECTION=mrtt0
+
+set_cfg mrtt0.mode rawtun
+got=$(proto_mrtt_setup mrtt0 || true)
+case "$got" in *"refused: INVALID_MODE"*) ;; *) fail "rawtun mode was not refused: $got" ;; esac
+set_cfg mrtt0.mode wireguard
+
+set_cfg mrtt0.device_id router-three
+got=$(proto_mrtt_setup mrtt0 || true)
+case "$got" in *"refused: DUPLICATE_DEVICE_ID"*) ;; *) fail "device ID shared with qWDTT was not refused: $got" ;; esac
+set_cfg mrtt0.device_id router-one
+
+set_cfg mrtt0.listen_port 9001
+got=$(proto_mrtt_setup mrtt0 || true)
+case "$got" in *"refused: DUPLICATE_LISTEN_PORT"*) ;; *) fail "duplicate MRTT relay port was not refused: $got" ;; esac
+set_cfg mrtt0.listen_port 9000
+
+set_cfg mrtt0.device_id router-two
+got=$(proto_mrtt_setup mrtt0 || true)
+case "$got" in *"refused: DUPLICATE_DEVICE_ID"*) ;; *) fail "duplicate MRTT device ID was not refused: $got" ;; esac
+
+echo "mrtt.sh: ok"

@@ -8,6 +8,8 @@ qWDTT-клиент для роутеров OpenWrt с возможностью �
 UCI и веб-интерфейс LuCI, а также с отдельной страницей LuCI для
 отслеживания состояния туннелей qWDTT.
 Клиент поддерживает два режима работы - **RAW** и **WireGuard**.
+Репозиторий также содержит отдельные пакеты MRTT для управления несколькими
+серверно-привязанными WireGuard-туннелями через **Applications -> Services**.
 
 Репозиторий также содержит обновляемый
 [feed пакетов OpenWrt](https://code2fingers.github.io/qwdtt-openwrt/)
@@ -54,8 +56,9 @@ sh <(wget -O - https://raw.githubusercontent.com/code2fingers/qwdtt-openwrt/main
 sh <(wget -O - https://raw.githubusercontent.com/code2fingers/qwdtt-openwrt/main/install.sh) -en
 ```
 
-Скрипт определяет менеджер пакетов, добавляет feed и его ключ, устанавливает пакеты
-`qwdtt-client`, `luci-proto-qwdtt` и пакет с русским переводом `luci-i18n-qwdtt-ru`.
+Скрипт определяет менеджер пакетов, добавляет feed и его ключ, устанавливает
+пакеты qWDTT и MRTT, а также пакет с русским переводом
+`luci-i18n-qwdtt-ru` и `luci-i18n-mrtt-ru`.
 
 Дальше - раздел [Настройка](#настройка).
 
@@ -65,7 +68,8 @@ sh <(wget -O - https://raw.githubusercontent.com/code2fingers/qwdtt-openwrt/main
   сервера; **WireGuard** - интерфейс только ретранслирует локальный UDP-порт
   до WireGuard на сервере.
 - Поддержка нескольких туннелей одновременно, в том числе к разным серверам.
-- Настройка через LuCI на странице Network -> Interfaces.
+- Настройка qWDTT через LuCI на странице Network -> Interfaces.
+- Отдельный MRTT WireGuard-клиент и менеджер сервисов, изолированные от qWDTT.
 - Страница состояния с возможностью проверки туннелей.
 
 ## Установка и обновление
@@ -89,14 +93,15 @@ sh <(wget -O - https://raw.githubusercontent.com/code2fingers/qwdtt-openwrt/main
    2. В System -> Software -> Configuration добавить строку feed для своей
       архитектуры (адреса - на [странице feed](https://code2fingers.github.io/qwdtt-openwrt/))
       и нажать Update lists.
-   3. Установить `qwdtt-client`, `luci-proto-qwdtt` и `luci-i18n-qwdtt-ru`.
+   3. Установить `qwdtt-client`, `luci-proto-qwdtt`, `luci-i18n-qwdtt-ru`,
+      `mrtt-client`, `luci-app-mrtt` и `luci-i18n-mrtt-ru`.
 
 **Обновление.** Новые версии приходят через тот же feed: кнопкой Upgrade в
 System -> Software, повторным запуском `install.sh` или командой
 
 ```sh
-opkg update && opkg upgrade qwdtt-client luci-proto-qwdtt luci-i18n-qwdtt-ru   # 24.10
-apk update && apk upgrade qwdtt-client luci-proto-qwdtt luci-i18n-qwdtt-ru     # 25.12
+opkg update && opkg upgrade qwdtt-client luci-proto-qwdtt luci-i18n-qwdtt-ru mrtt-client luci-app-mrtt luci-i18n-mrtt-ru   # 24.10
+apk update && apk upgrade qwdtt-client luci-proto-qwdtt luci-i18n-qwdtt-ru mrtt-client luci-app-mrtt luci-i18n-mrtt-ru     # 25.12
 ```
 
 Настройки туннелей хранятся в стандартном файле `/etc/config/network` и при обновлении
@@ -105,8 +110,8 @@ apk update && apk upgrade qwdtt-client luci-proto-qwdtt luci-i18n-qwdtt-ru     #
 **Удаление.**
 
 ```sh
-opkg remove luci-i18n-qwdtt-ru luci-proto-qwdtt qwdtt-client   # 24.10
-apk del luci-i18n-qwdtt-ru luci-proto-qwdtt qwdtt-client       # 25.12
+opkg remove luci-i18n-mrtt-ru luci-app-mrtt mrtt-client luci-i18n-qwdtt-ru luci-proto-qwdtt qwdtt-client   # 24.10
+apk del luci-i18n-mrtt-ru luci-app-mrtt mrtt-client luci-i18n-qwdtt-ru luci-proto-qwdtt qwdtt-client       # 25.12
 ```
 
 Интерфейсы туннелей в `/etc/config/network` при этом остаются. Если туннель работал
@@ -138,20 +143,11 @@ uci set network.qwdtt0.vk_auth='anonymous'
 uci add_list network.qwdtt0.hash='ХЕШ_ЗВОНКА'
 ```
 
-Дальнейшая настройка зависит от выбранного режима: **RAW** или **WireGuard**.
+qWDTT настраивается в **Network -> Interfaces**. Режим RAW также доступен
+для новых qWDTT-интерфейсов через UCI.
 
 <details>
 <summary><b>RAW</b></summary>
-
-**Через LuCI**
-
-1. Network -> Interfaces -> Add new interface, протокол qWDTT, имя `qwdtt0`.
-2. На вкладке qWDTT выбрать режим RAW и заполнить адрес сервера,
-   идентификатор устройства и пароль. Для доступа «Ссылки на звонки VK»
-   добавить и хеши: по одному кнопкой «+»; можно вставить и ссылку на звонок.
-3. Галочка «Маршрутизировать трафик LAN-клиентов в этот туннель» уже включена,
-   свободная таблица маршрутизации подставлена сама.
-4. Save & Apply.
 
 **Через UCI**
 
@@ -178,82 +174,46 @@ ifup qwdtt0
 </details>
 
 <details>
-<summary><b>WireGuard</b></summary>
+<summary><b>WireGuard для qWDTT</b></summary>
 
-В этом режиме интерфейс qWDTT ничего не везет сам: он ретранслирует локальный
-порт до WireGuard на сервере. Трафик несет обычный интерфейс WireGuard,
-направленный на `127.0.0.1` и этот порт.
+В этом режиме интерфейс qWDTT ретранслирует локальный UDP-порт до WireGuard
+на сервере. Маршруты, NAT и сам интерфейс WireGuard настраиваются автоматически.
 
-**Через LuCI**
-
-1. Создать интерфейс qWDTT, как для RAW, но выбрать режим WireGuard. Порт
-   сервера по умолчанию 56000, «Порт локальной точки подключения» - 9000, у
-   каждого туннеля свой. Save & Apply.
-2. Скопировать содержимое `/var/run/qwdtt/qwdtt0.wg` (для этого нужен SSH).
-3. Network -> Interfaces -> Add new interface, протокол WireGuard, имя
-   `qwdtt0_wg` - имя туннеля с `_wg`: так интерфейс окажется в списке сразу
-   под туннелем и сам попадет в зону межсетевого экрана `qwdtt`. На вкладке
-   General Settings нажать Import configuration -> Load configuration и
-   вставить скопированное: ключи, адрес и узел заполнятся сами.
-4. На вкладке Advanced Settings задать Override IPv4 routing table,
-   например `51821`. У узла включить Route Allowed IPs.
-5. В Network -> Firewall -> NAT Rules добавить правило: Outbound zone
-   `qwdtt`, Outbound device `qwdtt0_wg`, Action MASQUERADE.
-6. В Network -> Routing -> IPv4 Rules добавить правило: Incoming interface
-   `lan`, Table `51821`. Save & Apply.
-
-**Через UCI**
-
-```sh
-uci set network.qwdtt0=interface
-uci set network.qwdtt0.proto='qwdtt'
-uci set network.qwdtt0.mode='wireguard'
-uci set network.qwdtt0.listen_port='9000'
-uci set network.qwdtt0.peer_host='IP_АДРЕС_СЕРВЕРА'
-uci set network.qwdtt0.device_id='ИДЕНТИФИКАТОР_УСТРОЙСТВА'
-uci set network.qwdtt0.password='ПАРОЛЬ'
-uci commit network
-ifup qwdtt0
-```
-
-Когда появится `/var/run/qwdtt/qwdtt0.wg`, перенести значения из него в
-интерфейс WireGuard:
-
-```sh
-uci set network.qwdtt0_wg=interface
-uci set network.qwdtt0_wg.proto='wireguard'
-uci set network.qwdtt0_wg.private_key='PrivateKey_ИЗ_ФАЙЛА'
-uci add_list network.qwdtt0_wg.addresses='Address_ИЗ_ФАЙЛА'
-uci set network.qwdtt0_wg.mtu='1280'
-uci set network.qwdtt0_wg.ip4table='51821'
-
-uci set network.qwdtt0_wg_peer=wireguard_qwdtt0_wg
-uci set network.qwdtt0_wg_peer.public_key='PublicKey_ИЗ_ФАЙЛА'
-uci set network.qwdtt0_wg_peer.endpoint_host='127.0.0.1'
-uci set network.qwdtt0_wg_peer.endpoint_port='9000'
-uci set network.qwdtt0_wg_peer.persistent_keepalive='25'
-uci add_list network.qwdtt0_wg_peer.allowed_ips='0.0.0.0/0'
-uci set network.qwdtt0_wg_peer.route_allowed_ips='1'
-
-uci set network.qwdtt0_wg_rule=rule
-uci set network.qwdtt0_wg_rule.in='lan'
-uci set network.qwdtt0_wg_rule.lookup='51821'
-uci set network.qwdtt0_wg_rule.priority='9998'
-
-uci set firewall.qwdtt0_wg_nat=nat
-uci set firewall.qwdtt0_wg_nat.name='qwdtt0_wg-masq'
-uci set firewall.qwdtt0_wg_nat.family='ipv4'
-uci set firewall.qwdtt0_wg_nat.src='qwdtt'
-uci set firewall.qwdtt0_wg_nat.device='qwdtt0_wg'
-uci set firewall.qwdtt0_wg_nat.target='MASQUERADE'
-
-uci commit network
-uci commit firewall
-/etc/init.d/firewall reload
-ifup qwdtt0_wg
-```
+Добавьте интерфейс с протоколом qWDTT в **Network -> Interfaces** и выберите
+WireGuard-режим. Этот режим ретранслирует UDP до серверного WireGuard;
+маршрутизация настраивается отдельным интерфейсом `proto wireguard`.
 
 </details>
+
+## MRTT: сервисы WireGuard
+
+MRTT устанавливается отдельными пакетами `mrtt-client` и `luci-app-mrtt`.
+Установщик одной командой ставит их вместе с qWDTT. Вручную:
+
+```sh
+opkg install mrtt-client luci-app-mrtt luci-i18n-mrtt-ru   # OpenWrt 24.10
+apk add mrtt-client luci-app-mrtt luci-i18n-mrtt-ru        # OpenWrt 25.12+
+```
+
+1. Откройте **Applications -> Services -> MRTT** и выберите **Add service**.
+2. Вставьте ссылку `mrtt://` и нажмите **Import link**. Сервер определяет,
+   какой аккаунт привязан к ссылке; добавлять аккаунты в панель не нужно.
+   При разрешённом сервером автоматическом выборе используется VK Teams.
+3. Укажите уникальный ID устройства, локальный порт и число потоков, затем
+   нажмите **Save and apply**. Можно создать несколько MRTT-туннелей.
+
+MRTT поддерживает только WireGuard. Для каждого сервиса создаётся отдельный
+WireGuard carrier (`<service>_wg`), таблица маршрутизации и NAT. Через UI
+можно выбрать один сервис, который направляет LAN в туннель; остальные
+соединения могут работать одновременно без конкурирующих default-route правил.
+Клиент, netifd-протокол, runtime-файлы (`/var/run/mrtt`), профили
+(`/etc/mrtt`) и firewall-зона `mrtt` изолированы от qWDTT, поэтому оба
+набора пакетов могут оставаться установленными одновременно. Локальный relay
+слушает `127.0.0.2`, отдельно от qWDTT на `127.0.0.1`.
+
+Сервер MRTT должен поддерживать получение привязки по HTTPS и выдавать
+WireGuard-конфигурацию устройству. Ошибки соединения и TLS не переключаются
+автоматически на VK Teams.
 
 ## Проверка
 
@@ -262,8 +222,9 @@ ifup qwdtt0_wg
   Блок «Проверка туннеля» пингует адрес через сам туннель, а туннель в режиме
   WireGuard - через его интерфейс WireGuard.
 - **Ошибки** - если туннель не поднимается, причина отображается на странице
-  интерфейса. После исправления нажать Restart на интерфейсе.
-  Save & Apply сам туннель не перезапускает.
+  интерфейса. Исправьте параметры в Applications -> Services -> qWDTT и
+  примените изменения; если после этого туннель не переподключился, нажмите
+  Restart на его интерфейсе.
 - **Логи** - в System -> System Log или по SSH. Рабочее подключение в режиме
   RAW пишет `RAW config received`, затем `TUN attached, traffic is flowing`.
 

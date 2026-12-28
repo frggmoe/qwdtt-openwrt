@@ -1,0 +1,18 @@
+{
+	"luci-app-mrtt": {
+		"description": "Manage MRTT WireGuard services",
+		"read": {
+			"ubus": {
+				"luci.mrtt": [ "parseLink" ],
+				"file": [ "exec" ]
+			},
+			"file": {
+				"/usr/bin/mrtt-client": [ "exec" ]
+			},
+			"uci": [ "network", "firewall" ]
+		},
+		"write": {
+			"uci": [ "network", "firewall" ]
+		}
+	}
+}

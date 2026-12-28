@@ -14,7 +14,7 @@ import (
 	"time"
 )
 
-// A qWDTT tunnel's address, resolvers and MTU are not known until the server
+// A managed tunnel's address, resolvers and MTU are not known until the server
 // answers, so netifd cannot be given them when the interface is brought up. It
 // is told afterwards, the way udhcpc tells it about a lease: the protocol
 // handler starts this client, and this client runs the up-script once RAWCONF
@@ -27,10 +27,48 @@ const netifdErrorScript = "/lib/netifd/qwdtt-error.sh"
 
 const netifdRelayUpScript = "/lib/netifd/qwdtt-relay-up.sh"
 
-// Shared with /lib/netifd/qwdtt-up.sh, which writes the counter baseline
-// beside these files. On tmpfs, so everything in it lasts exactly one boot,
-// which is as long as the tunnel device does.
+const netifdWGSetupScript = "/lib/netifd/qwdtt-wg-setup.sh"
+
+// Shared with the netifd up-script, which writes the counter baseline beside
+// these files. On tmpfs, so everything in it lasts exactly one boot.
 const netifdRunDir = "/var/run/qwdtt"
+
+func netifdIsMRTT() bool {
+	return os.Getenv("MRTT_NETIFD") == "1"
+}
+
+func netifdEnvName(name string) string {
+	prefix := "QWDTT_"
+	if netifdIsMRTT() {
+		prefix = "MRTT_"
+	}
+	return prefix + name
+}
+
+func netifdEnv(name string) string {
+	return os.Getenv(netifdEnvName(name))
+}
+
+func netifdScriptPath(path string) string {
+	if netifdIsMRTT() {
+		return strings.Replace(path, "/qwdtt-", "/mrtt-", 1)
+	}
+	return path
+}
+
+func netifdRunDirectory() string {
+	if netifdIsMRTT() {
+		return "/var/run/mrtt"
+	}
+	return netifdRunDir
+}
+
+func netifdErrorName(code string) string {
+	if netifdIsMRTT() {
+		return strings.Replace(code, "QWDTT_", "MRTT_", 1)
+	}
+	return code
+}
 
 // How many worker slots the client settled on after its own clamping, so that
 // the status page can say "4 of 9" rather than a bare count that means nothing
@@ -79,7 +117,8 @@ func notifyNetifdError(message string) {
 		return
 	}
 	netifdErrorOnce.Do(func() {
-		if err := runNativeCommandEnv([]string{"ERROR=" + code}, netifdErrorScript); err != nil {
+		code = netifdErrorName(code)
+		if err := runNativeCommandEnv([]string{"ERROR=" + code}, netifdScriptPath(netifdErrorScript)); err != nil {
 			log.Printf("[NETIFD] reporting %s: %v", code, err)
 		}
 	})
@@ -122,8 +161,9 @@ func reportNetifdConfigTimeout() {
 	netifdNoConfigOnce.Do(func() {
 		log.Printf("[NETIFD] the server has not answered the configuration request %d times, telling the interface",
 			netifdNoConfigAttempts)
-		if err := runNativeCommandEnv([]string{"ERROR=QWDTT_NO_CONFIG", "BLOCK=0"}, netifdErrorScript); err != nil {
-			log.Printf("[NETIFD] reporting QWDTT_NO_CONFIG: %v", err)
+		code := netifdErrorName("QWDTT_NO_CONFIG")
+		if err := runNativeCommandEnv([]string{"ERROR=" + code, "BLOCK=0"}, netifdScriptPath(netifdErrorScript)); err != nil {
+			log.Printf("[NETIFD] reporting %s: %v", code, err)
 		}
 	})
 }
@@ -138,9 +178,9 @@ func clearNetifdConfigTimeout() {
 
 func notifyNetifd(device, address, dnsCSV string, mtu int) error {
 	if os.Getenv("INTERFACE") == "" {
-		return fmt.Errorf("INTERFACE is unset: -netifd only works under the qwdtt protocol handler")
+		return fmt.Errorf("INTERFACE is unset: -netifd only works under a netifd protocol handler")
 	}
-	return runNativeCommandEnv(netifdUpEnv(device, address, dnsCSV, mtu), netifdUpScript)
+	return runNativeCommandEnv(netifdUpEnv(device, address, dnsCSV, mtu), netifdScriptPath(netifdUpScript))
 }
 
 // A wireguard-mode tunnel is up once the relay holds its local port, which is
@@ -153,9 +193,17 @@ func notifyNetifd(device, address, dnsCSV string, mtu int) error {
 func notifyNetifdRelayUp() error {
 	iface := os.Getenv("INTERFACE")
 	if iface == "" {
-		return fmt.Errorf("INTERFACE is unset: -netifd only works under the qwdtt protocol handler")
+		return fmt.Errorf("INTERFACE is unset: -netifd only works under a netifd protocol handler")
 	}
-	return runNativeCommandEnv([]string{"DEVICE=" + iface}, netifdRelayUpScript)
+	return runNativeCommandEnv([]string{"DEVICE=" + iface}, netifdScriptPath(netifdRelayUpScript))
+}
+
+func notifyNetifdWGConfig() error {
+	iface := os.Getenv("INTERFACE")
+	if iface == "" {
+		return fmt.Errorf("INTERFACE is unset: -netifd only works under a netifd protocol handler")
+	}
+	return runNativeCommandEnv([]string{"INTERFACE=" + iface}, netifdScriptPath(netifdWGSetupScript))
 }
 
 // The relay could not open its local endpoint at all - an address that is not
@@ -170,8 +218,9 @@ func notifyNetifdListenFailed() {
 	if !netifdManaged {
 		return
 	}
-	if err := runNativeCommandEnv([]string{"ERROR=QWDTT_LISTEN_FAILED"}, netifdErrorScript); err != nil {
-		log.Printf("[NETIFD] reporting QWDTT_LISTEN_FAILED: %v", err)
+	code := netifdErrorName("QWDTT_LISTEN_FAILED")
+	if err := runNativeCommandEnv([]string{"ERROR=" + code}, netifdScriptPath(netifdErrorScript)); err != nil {
+		log.Printf("[NETIFD] reporting %s: %v", code, err)
 	}
 }
 
@@ -200,10 +249,11 @@ func netifdWGConfPath() string {
 	if !netifdManaged || iface == "" {
 		return "wg-turn.conf"
 	}
-	if err := os.MkdirAll(netifdRunDir, 0755); err != nil {
+	runDir := netifdRunDirectory()
+	if err := os.MkdirAll(runDir, 0755); err != nil {
 		return "wg-turn.conf"
 	}
-	return filepath.Join(netifdRunDir, iface+".wg")
+	return filepath.Join(runDir, iface+".wg")
 }
 
 func writeNetifdRunFile(suffix, content string) {
@@ -211,10 +261,11 @@ func writeNetifdRunFile(suffix, content string) {
 	if !netifdManaged || iface == "" {
 		return
 	}
-	if err := os.MkdirAll(netifdRunDir, 0755); err != nil {
+	runDir := netifdRunDirectory()
+	if err := os.MkdirAll(runDir, 0755); err != nil {
 		return
 	}
-	_ = os.WriteFile(filepath.Join(netifdRunDir, iface+"."+suffix), []byte(content), 0644)
+	_ = os.WriteFile(filepath.Join(runDir, iface+"."+suffix), []byte(content), 0644)
 }
 
 // How the tunnel's sessions are doing, written where the status page can read

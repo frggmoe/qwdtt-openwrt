@@ -249,6 +249,14 @@ func vkDelayRandom(minMs, maxMs int) {
 // ─── Cached credential fetcher ───
 
 func getVkCredsCached(ctx context.Context, link string, streamID int) (string, string, []string, error) {
+	if activeTurnBinding != nil {
+		cache := getStreamCache(streamID)
+		user, pass, urls, err := cache.getOrRefresh(ctx, link, streamID, activeTurnBinding.fetch)
+		if errors.Is(err, errNoServerBinding) {
+			return cache.getOrRefresh(ctx, link, streamID, fetchTeamsCredentials)
+		}
+		return user, pass, urls, err
+	}
 	source := fetchCachedVKCredentials
 	if getVkAuthMode() == vkAuthModeTeams {
 		source = fetchTeamsCredentials

@@ -8,21 +8,22 @@ import (
 )
 
 type clientFileConfig struct {
-	Peer        string   `json:"peer"`
-	Hashes      []string `json:"hashes"`
-	Password    string   `json:"password"`
-	VKClientID  string   `json:"vk_client_id"`
-	VKClientSec string   `json:"vk_client_secret"`
-	DeviceID    string   `json:"device_id"`
-	Workers     int      `json:"workers"`
-	DNS         string   `json:"dns"`
-	Obfs        string   `json:"obfs"`
-	CaptchaMode string   `json:"captcha_mode"`
-	VKAuth      string   `json:"vk_auth"`
-	VKAnonPath  string   `json:"vk_anon_path"`
-	NoDTLS      bool     `json:"no_dtls"`
-	TurnTCP     bool     `json:"turn_tcp"`
-	TunName     string   `json:"tun_name"`
+	Peer         string   `json:"peer"`
+	Hashes       []string `json:"hashes"`
+	Password     string   `json:"password"`
+	VKClientID   string   `json:"vk_client_id"`
+	VKClientSec  string   `json:"vk_client_secret"`
+	DeviceID     string   `json:"device_id"`
+	Workers      int      `json:"workers"`
+	DNS          string   `json:"dns"`
+	Obfs         string   `json:"obfs"`
+	CaptchaMode  string   `json:"captcha_mode"`
+	VKAuth       string   `json:"vk_auth"`
+	VKAnonPath   string   `json:"vk_anon_path"`
+	NoDTLS       bool     `json:"no_dtls"`
+	TurnTCP      bool     `json:"turn_tcp"`
+	TunName      string   `json:"tun_name"`
+	ServerAccess string   `json:"server_access"`
 }
 
 func configPathFromArgs(args []string) string {

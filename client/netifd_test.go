@@ -1,10 +1,80 @@
 package main
 
 import (
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 )
+
+func TestNetifdNamespace(t *testing.T) {
+	oldManaged := netifdManaged
+	netifdManaged = true
+	t.Cleanup(func() { netifdManaged = oldManaged })
+	t.Setenv("INTERFACE", "mrtt0")
+
+	tests := []struct {
+		name      string
+		mrtt      bool
+		envName   string
+		envValue  string
+		script    string
+		runDir    string
+		errorName string
+		profile   string
+	}{
+		{
+			name:      "qwdtt defaults",
+			envName:   "QWDTT_PASSWORD",
+			envValue:  "qwdtt-secret",
+			script:    "/lib/netifd/qwdtt-up.sh",
+			runDir:    "/var/run/qwdtt",
+			errorName: "QWDTT_AUTH_FAILED",
+			profile:   filepath.Join("/etc/qwdtt", "mrtt0", profileFile),
+		},
+		{
+			name:      "mrtt isolated paths",
+			mrtt:      true,
+			envName:   "MRTT_PASSWORD",
+			envValue:  "mrtt-secret",
+			script:    "/lib/netifd/mrtt-up.sh",
+			runDir:    "/var/run/mrtt",
+			errorName: "MRTT_AUTH_FAILED",
+			profile:   filepath.Join("/etc/mrtt", "mrtt0", profileFile),
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("QWDTT_PASSWORD", "qwdtt-secret")
+			t.Setenv("MRTT_PASSWORD", "mrtt-secret")
+			if tc.mrtt {
+				t.Setenv("MRTT_NETIFD", "1")
+			} else {
+				t.Setenv("MRTT_NETIFD", "")
+			}
+
+			if got := netifdEnvName("PASSWORD"); got != tc.envName {
+				t.Errorf("environment name = %q, want %q", got, tc.envName)
+			}
+			if got := netifdEnv("PASSWORD"); got != tc.envValue {
+				t.Errorf("environment value = %q, want %q", got, tc.envValue)
+			}
+			if got := netifdScriptPath(netifdUpScript); got != tc.script {
+				t.Errorf("up script = %q, want %q", got, tc.script)
+			}
+			if got := netifdRunDirectory(); got != tc.runDir {
+				t.Errorf("run directory = %q, want %q", got, tc.runDir)
+			}
+			if got := netifdErrorName("QWDTT_AUTH_FAILED"); got != tc.errorName {
+				t.Errorf("error code = %q, want %q", got, tc.errorName)
+			}
+			if got := profileStatePath(); got != tc.profile {
+				t.Errorf("profile path = %q, want %q", got, tc.profile)
+			}
+		})
+	}
+}
 
 // The server's RAWCONF separates resolvers with commas and the up-script
 // iterates DNS as a word list, so this conversion is the whole contract

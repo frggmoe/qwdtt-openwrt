@@ -1,0 +1,89 @@
+#!/bin/sh
+
+# mrtt+ rather than mrtt0: every tunnel gets its own device, and firewall4
+# rewrites a trailing + into a wildcard, so one zone covers all of them. The
+# network list covers the rest - an interface may be named anything, and one
+# named off-pattern would otherwise sit in no zone at all.
+#
+# The zone deliberately does NOT masquerade, and that is the one setting here
+# it would be easy to put back by mistake. The masquerade target registers a
+# notifier that flushes every conntrack entry through a device the moment that
+# device goes down, which a tunnel restart always does - and an interrupted
+# connection cannot then be picked up, because the first segment to arrive is
+# unrecognised. Measured on a router: 65 seconds to resume and the far end gone
+# before it did, against 5 seconds and an unbroken transfer without it. The
+# LAN still needs its source rewritten, so /lib/netifd/mrtt-wg-setup.sh writes
+# a plain SNAT rule per carrier to the IPv4 address the server assigned; SNAT
+# registers no such notifier. Only the selected route_lan carrier gets a LAN
+# policy rule, so concurrently active tunnels do not compete for LAN traffic.
+#
+# input is DROP rather than the REJECT a WAN zone would use, for the same
+# reason rather than for hardening: a packet conntrack does not recognise -
+# which is what the server's in-flight segments become whenever the tunnel's
+# address does change - must not be answered with a TCP reset, or a connection
+# that was only interrupted is killed outright.
+uci -q batch <<'EOF'
+set firewall.mrtt=zone
+set firewall.mrtt.name='mrtt'
+delete firewall.mrtt.device
+add_list firewall.mrtt.device='mrtt+'
+delete firewall.mrtt.network
+set firewall.mrtt.input='DROP'
+set firewall.mrtt.output='ACCEPT'
+set firewall.mrtt.forward='ACCEPT'
+set firewall.mrtt.masq='0'
+set firewall.mrtt.mtu_fix='1'
+set firewall.mrtt_lan=forwarding
+set firewall.mrtt_lan.src='lan'
+set firewall.mrtt_lan.dest='mrtt'
+EOF
+
+for section in $(uci -q show network | sed -n "s/^network\.\([^.=]*\)\.proto='mrtt'$/\1_wg/p"); do
+	uci -q add_list "firewall.mrtt.network=$section"
+done
+
+uci commit firewall
+/etc/init.d/firewall reload
+
+# netifd reads /lib/netifd/proto only when it starts, and fixes each protocol's
+# option list at the same moment. Neither is part of the config, so a reload
+# does not help. A protocol installed into a running system is invisible and
+# `ifup` answers NO_DEVICE; an upgrade that adds an option is quieter and
+# worse, because netifd drops the option before the handler sees it -
+# json_get_vars returns nothing, the handler's own default applies, and the
+# tunnel comes up ignoring what the operator just set.
+#
+# Comparing the options covers both: a protocol netifd has never heard of is
+# missing all of them. On a first boot netifd is not up yet and there is
+# nothing to restart.
+if handlers=$(ubus call network get_proto_handlers 2>/dev/null); then
+	restarted=
+	for opt in $(sed -n 's/^[[:space:]]*proto_config_add_[a-z]*[[:space:]]*"\([a-z_]*\)".*/\1/p' \
+		/lib/netifd/proto/mrtt.sh); do
+		[ -z "$(jsonfilter -s "$handlers" -e "@.mrtt.validate.$opt")" ] || continue
+		# Not while apk runs: it downloads each package just before installing
+		# it, and the restart drops WAN and loopback long enough to fail the
+		# next one. 5s of quiet rather than none, as install.sh runs apk twice.
+		(
+			quiet=0
+			while [ "$quiet" -lt 5 ]; do
+				if pidof apk opkg >/dev/null; then quiet=0; else quiet=$((quiet + 1)); fi
+				sleep 1
+			done
+			/etc/init.d/network restart
+		) </dev/null >/dev/null 2>&1 &
+		restarted=1
+		break
+	done
+
+	# A running client keeps the old binary until restarted, and an upgrade from older
+	# versions takes the tunnels down: bring up the ones netifd would start at boot.
+	if [ -z "$restarted" ]; then
+		for t in $(uci -q show network | sed -n "s/^network\.\([^.=]*\)\.proto='mrtt'$/\1/p"); do
+			[ "$(uci -q get "network.$t.disabled")" = 1 ] ||
+				[ "$(uci -q get "network.$t.auto")" = 0 ] || ifup "$t"
+		done
+	fi
+fi
+
+exit 0
