@@ -1,8 +1,9 @@
 # Собственный feed пакетов (GitHub Pages)
 
-Репозиторий публикует подписанный feed пакетов qWDTT на GitHub Pages. В отличие
-от разовой загрузки файлов из Releases, feed дает роутеру доверенный источник:
-индекс подписан ключом проекта, а `apk` и `opkg` проверяют подпись сами.
+Репозиторий публикует подписанный feed пакетов qWDTT и MRTT на GitHub Pages.
+В отличие от разовой загрузки файлов из Releases, feed дает роутеру доверенный
+источник: индекс подписан ключом проекта, а `apk` и `opkg` проверяют подпись
+сами.
 
 Поддерживаются обе актуальные ветки OpenWrt, каждая в своем формате:
 
@@ -48,14 +49,15 @@ Feed публикуется workflow `.github/workflows/release.yml` при вы
 
 В feed публикуются:
 
-- `.apk` или `.ipk` пакеты: `qwdtt-client` (под архитектуру),
-  `luci-proto-qwdtt`, `luci-i18n-qwdtt-ru` (не зависят от архитектуры)
+- `.apk` или `.ipk` пакеты: `qwdtt-client` и `mrtt-client` (под архитектуру),
+  `luci-proto-qwdtt`, `luci-app-mrtt`, `luci-i18n-qwdtt-ru` и
+  `luci-i18n-mrtt-ru` (не зависят от архитектуры)
 - индекс: `packages.adb` для 25.12, `Packages`, `Packages.gz` и `Packages.sig`
   для 24.10
 - публичные ключи для проверки подписи индекса
 
-Каждый каталог архитектуры самодостаточен: в нем лежит и клиент под эту
-архитектуру, и два общих пакета. Один URL дает роутеру все, что нужно.
+Каждый каталог архитектуры самодостаточен: в нем лежат клиенты под эту
+архитектуру и общие LuCI-пакеты. Один URL дает роутеру все, что нужно.
 
 ## Как узнать свою архитектуру
 
@@ -95,13 +97,13 @@ apk update
 Установка:
 
 ```sh
-apk add qwdtt-client luci-proto-qwdtt
+apk add qwdtt-client luci-proto-qwdtt mrtt-client luci-app-mrtt
 ```
 
 Русификация интерфейса LuCI - отдельным пакетом:
 
 ```sh
-apk add luci-i18n-qwdtt-ru
+apk add luci-i18n-qwdtt-ru luci-i18n-mrtt-ru
 ```
 
 ## OpenWrt 24.10 (opkg)
@@ -127,13 +129,13 @@ opkg update
 Установка:
 
 ```sh
-opkg install qwdtt-client luci-proto-qwdtt
+opkg install qwdtt-client luci-proto-qwdtt mrtt-client luci-app-mrtt
 ```
 
 Русификация интерфейса LuCI - отдельным пакетом:
 
 ```sh
-opkg install luci-i18n-qwdtt-ru
+opkg install luci-i18n-qwdtt-ru luci-i18n-mrtt-ru
 ```
 
 ## Без SSH, через LuCI
@@ -145,8 +147,8 @@ opkg install luci-i18n-qwdtt-ru
      ключ `opkg` ищется по имени файла, и страница сохранит его под этим именем.
 2. В System -> Software -> Configuration допишите строку feed для своей
    архитектуры - ту же, что в разделах выше.
-3. Сохраните, нажмите "Update lists…", затем поставьте `qwdtt-client` и
-   `luci-proto-qwdtt` в System -> Software.
+3. Сохраните, нажмите "Update lists…", затем поставьте `qwdtt-client`,
+   `luci-proto-qwdtt`, `mrtt-client` и `luci-app-mrtt` в System -> Software.
 
 Загружать `.apk` файлом через LuCI бессмысленно: бэкенд вызывает
 `apk add <файл>` без `--allow-untrusted`, а отдельные пакеты ключом проекта не
@@ -191,10 +193,10 @@ opkg update && opkg install --noaction luci-proto-qwdtt
 - **`UNTRUSTED signature` или `Signature check failed`** - публичный ключ не
   установлен или лежит не там. Для `opkg` проверьте, что имя файла в
   `/etc/opkg/keys` - это `fa06b754936d35c5`, а не что-то другое.
-- **`qwdtt-client` не найден, и не ставится ни один пакет** - в URL feed
-  указана чужая архитектура. `luci-proto-qwdtt` зависит от `qwdtt-client`, а
-  перевод - от `luci-proto-qwdtt`, поэтому без клиента не ставятся и они.
-  Каталог в URL должен совпадать с `DISTRIB_ARCH` роутера.
+- **Клиентский пакет не найден** - в URL feed указана чужая архитектура.
+  `luci-proto-qwdtt` зависит от `qwdtt-client`, а `luci-app-mrtt` зависит от
+  `mrtt-client`; переводы зависят от соответствующих LuCI-пакетов. Каталог в
+  URL должен совпадать с `DISTRIB_ARCH` роутера.
 - **404 при `update`** - ветка OpenWrt и путь в URL не совпадают. Роутеру на
   24.10 нужен `/releases/24.10/`, на 25.12 - `/releases/25.12/`. Форматы не
   взаимозаменяемы.
@@ -206,10 +208,12 @@ opkg update && opkg install --noaction luci-proto-qwdtt
 ## Установка одной командой
 
 Все перечисленное умеет делать установщик: он сам определяет менеджер пакетов,
-архитектуру и ветку OpenWrt, ставит ключ, добавляет feed и пакеты.
+архитектуру и ветку OpenWrt, ставит ключ, добавляет feed и пакеты qWDTT и MRTT.
 
 ```sh
-sh <(wget -O - https://raw.githubusercontent.com/code2fingers/qwdtt-openwrt/main/install.sh)
+wget -O /tmp/qwdtt-install.sh \
+  https://raw.githubusercontent.com/code2fingers/qwdtt-openwrt/main/install.sh
+sh /tmp/qwdtt-install.sh
 ```
 
 Настройка клиента после установки описана в [README](../README.md).
