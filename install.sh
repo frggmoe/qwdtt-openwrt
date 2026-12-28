@@ -1,9 +1,9 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
-# One-command installer for qWDTT on OpenWrt.
+# One-command installer for qWDTT and MRTT on OpenWrt.
 #
-#   sh <(wget -O - https://raw.githubusercontent.com/code2fingers/qwdtt-openwrt/main/install.sh)
+#   sh <(wget -O - https://raw.githubusercontent.com/frggmoe/qwdtt-openwrt/main/install.sh)
 #
 # It adds the signed feed and its trust key, then installs the qWDTT and MRTT
 # clients and LuCI pages. Both package managers are served: 25.12
@@ -15,7 +15,7 @@
 
 set -eu
 
-REPO_OWNER=code2fingers
+REPO_OWNER=frggmoe
 REPO_NAME=qwdtt-openwrt
 FEED_BASE="https://${REPO_OWNER}.github.io/${REPO_NAME}"
 # The 25.12 and 24.10 in the feed URLs below are the release series

@@ -1,8 +1,8 @@
 # qWDTT и MRTT для OpenWrt
 
-[![Release](https://img.shields.io/github/v/release/code2fingers/qwdtt-openwrt)](https://github.com/code2fingers/qwdtt-openwrt/releases/latest)
-[![Release date](https://img.shields.io/github/release-date/code2fingers/qwdtt-openwrt)](https://github.com/code2fingers/qwdtt-openwrt/releases/latest)
-[![Downloads](https://img.shields.io/github/downloads/code2fingers/qwdtt-openwrt/total)](https://github.com/code2fingers/qwdtt-openwrt/releases)
+[![Release](https://img.shields.io/github/v/release/frggmoe/qwdtt-openwrt)](https://github.com/frggmoe/qwdtt-openwrt/releases/latest)
+[![Release date](https://img.shields.io/github/release-date/frggmoe/qwdtt-openwrt)](https://github.com/frggmoe/qwdtt-openwrt/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/frggmoe/qwdtt-openwrt/total)](https://github.com/frggmoe/qwdtt-openwrt/releases)
 
 Проект собирает и распространяет отдельные пакеты qWDTT и MRTT для OpenWrt.
 Оба клиента используют VK TURN для переноса трафика, но настраиваются
@@ -17,13 +17,11 @@
 Пакеты, runtime-каталоги, локальные relay-адреса и firewall-зоны qWDTT и MRTT
 разделены. Их можно установить одновременно.
 
-Исходный проект qWDTT: [SpaceNeuroX/qwdtt-openwrt](https://github.com/SpaceNeuroX/qwdtt-openwrt).
-
 ## Поддерживаемые системы
 
 - OpenWrt **24.10** с `opkg`.
 - OpenWrt **25.12** с `apk`.
-- Архитектуры, опубликованные в [feed пакетов](https://code2fingers.github.io/qwdtt-openwrt/).
+- Архитектуры, опубликованные в [feed пакетов](https://frggmoe.github.io/qwdtt-openwrt/).
 
 Сервер qWDTT или MRTT должен быть настроен отдельно. Для настройки понадобятся
 ссылка подключения или адрес сервера, пароль и уникальный ID устройства.
@@ -36,7 +34,7 @@
 
 ```sh
 wget -O /tmp/qwdtt-install.sh \
-  https://raw.githubusercontent.com/code2fingers/qwdtt-openwrt/main/install.sh
+  https://raw.githubusercontent.com/frggmoe/qwdtt-openwrt/main/install.sh
 sh /tmp/qwdtt-install.sh
 ```
 

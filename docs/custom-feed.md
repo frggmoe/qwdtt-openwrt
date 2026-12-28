@@ -14,9 +14,14 @@
 
 Корень feed:
 
-`https://code2fingers.github.io/qwdtt-openwrt/`
+`https://frggmoe.github.io/qwdtt-openwrt/`
 
 Feed публикуется workflow `.github/workflows/release.yml` при выпуске версии.
+Для публикации в репозитории `frggmoe/qwdtt-openwrt` владелец должен включить
+GitHub Pages с источником **GitHub Actions**, задать repository variable
+`PUBLISH=true` и secrets `APK_PRIVATE_KEY` и `IPK_PRIVATE_KEY`. Без этой
+настройки feed по указанному адресу недоступен и установщик не сможет скачать
+пакеты.
 
 ## Структура feed
 
@@ -74,7 +79,7 @@ Feed публикуется workflow `.github/workflows/release.yml` при вы
 ```
 
 Либо просто найдите свою модель на
-[странице feed](https://code2fingers.github.io/qwdtt-openwrt/) и перейдите по
+[странице feed](https://frggmoe.github.io/qwdtt-openwrt/) и перейдите по
 дереву до нужного subtarget - там уже будут готовые команды.
 
 ## OpenWrt 25.12 (apk)
@@ -88,8 +93,8 @@ Feed публикуется workflow `.github/workflows/release.yml` при вы
 ```sh
 mkdir -p /etc/apk/keys /etc/apk/repositories.d
 wget -O /etc/apk/keys/qwdtt.pem \
-  https://code2fingers.github.io/qwdtt-openwrt/qwdtt.pem
-echo "https://code2fingers.github.io/qwdtt-openwrt/releases/25.12/ARCH/packages.adb" \
+  https://frggmoe.github.io/qwdtt-openwrt/qwdtt.pem
+echo "https://frggmoe.github.io/qwdtt-openwrt/releases/25.12/ARCH/packages.adb" \
   > /etc/apk/repositories.d/qwdtt.list
 apk update
 ```
@@ -120,8 +125,8 @@ apk add luci-i18n-qwdtt-ru luci-i18n-mrtt-ru
 ```sh
 mkdir -p /etc/opkg/keys
 wget -O /etc/opkg/keys/fa06b754936d35c5 \
-  https://code2fingers.github.io/qwdtt-openwrt/qwdtt-usign.pub
-echo "src/gz qwdtt https://code2fingers.github.io/qwdtt-openwrt/releases/24.10/ARCH" \
+  https://frggmoe.github.io/qwdtt-openwrt/qwdtt-usign.pub
+echo "src/gz qwdtt https://frggmoe.github.io/qwdtt-openwrt/releases/24.10/ARCH" \
   > /etc/opkg/qwdtt.conf
 opkg update
 ```
@@ -142,8 +147,8 @@ opkg install luci-i18n-qwdtt-ru luci-i18n-mrtt-ru
 
 1. В System -> Administration -> Repo Public Keys вставьте адрес ключа и
    нажмите "Add key":
-   - 25.12: `https://code2fingers.github.io/qwdtt-openwrt/qwdtt.pem`
-   - 24.10: `https://code2fingers.github.io/qwdtt-openwrt/fa06b754936d35c5` -
+   - 25.12: `https://frggmoe.github.io/qwdtt-openwrt/qwdtt.pem`
+   - 24.10: `https://frggmoe.github.io/qwdtt-openwrt/fa06b754936d35c5` -
      ключ `opkg` ищется по имени файла, и страница сохранит его под этим именем.
 2. В System -> Software -> Configuration допишите строку feed для своей
    архитектуры - ту же, что в разделах выше.
@@ -160,9 +165,9 @@ opkg install luci-i18n-qwdtt-ru luci-i18n-mrtt-ru
 
 | Формат | Файл | Назначение |
 | --- | --- | --- |
-| apk | [`qwdtt.pem`](https://code2fingers.github.io/qwdtt-openwrt/qwdtt.pem) | проверка `packages.adb` |
-| opkg | [`qwdtt-usign.pub`](https://code2fingers.github.io/qwdtt-openwrt/qwdtt-usign.pub) | проверка `Packages.sig` |
-| opkg | [`fa06b754936d35c5`](https://code2fingers.github.io/qwdtt-openwrt/fa06b754936d35c5) | тот же ключ под именем, по которому его ищет `opkg` |
+| apk | [`qwdtt.pem`](https://frggmoe.github.io/qwdtt-openwrt/qwdtt.pem) | проверка `packages.adb` |
+| opkg | [`qwdtt-usign.pub`](https://frggmoe.github.io/qwdtt-openwrt/qwdtt-usign.pub) | проверка `Packages.sig` |
+| opkg | [`fa06b754936d35c5`](https://frggmoe.github.io/qwdtt-openwrt/fa06b754936d35c5) | тот же ключ под именем, по которому его ищет `opkg` |
 
 Те же файлы лежат в репозитории в каталоге [`keys/`](../keys), так что их можно
 сверить с тем, что отдает Pages.
@@ -212,7 +217,7 @@ opkg update && opkg install --noaction luci-proto-qwdtt
 
 ```sh
 wget -O /tmp/qwdtt-install.sh \
-  https://raw.githubusercontent.com/code2fingers/qwdtt-openwrt/main/install.sh
+  https://raw.githubusercontent.com/frggmoe/qwdtt-openwrt/main/install.sh
 sh /tmp/qwdtt-install.sh
 ```
 

@@ -16,7 +16,7 @@ define Package/mrtt-client
   CATEGORY:=Network
   SUBMENU:=VPN
   TITLE:=MRTT WireGuard relay client
-  URL:=https://github.com/code2fingers/qwdtt-openwrt
+  URL:=https://github.com/frggmoe/qwdtt-openwrt
   DEPENDS:=+ca-bundle +kmod-tun +ip-full +kmod-wireguard +wireguard-tools
 endef
 
