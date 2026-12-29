@@ -222,6 +222,7 @@ jobs:
       contents: read
     strategy:
       fail-fast: false
+      max-parallel: 2
       matrix:
         # One entry per package format (24.10 builds .ipk, 25.12 .apk); both packages are PKGARCH:=all.
         arch: ${{ fromJSON(needs.arches.outputs.noarch) }}
@@ -365,6 +366,7 @@ jobs:
       contents: read
     strategy:
       fail-fast: false
+      max-parallel: 8
       matrix:
         include: ${{ fromJSON(needs.arches.outputs.matrix) }}
 
