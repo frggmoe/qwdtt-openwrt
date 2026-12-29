@@ -20,8 +20,13 @@ Feed публикуется workflow `.github/workflows/release.yml` при вы
 Для публикации в репозитории `frggmoe/qwdtt-openwrt` владелец должен включить
 GitHub Pages с источником **GitHub Actions**, задать repository variable
 `PUBLISH=true` и secrets `APK_PRIVATE_KEY` и `IPK_PRIVATE_KEY`. Без этой
-настройки feed по указанному адресу недоступен и установщик не сможет скачать
-пакеты.
+настройки feed по указанному адресу недоступен. Установщик в этом случае
+попробует установить пакеты из
+[последнего GitHub Release](https://github.com/frggmoe/qwdtt-openwrt/releases/latest);
+если недоступны и feed, и Release, установить пакеты не получится. При установке
+APK из Release используется `--allow-untrusted`, а загруженные файлы
+проверяются по опубликованному `SHA256SUMS`. Для обычной установки
+предпочтителен подписанный feed.
 
 ## Структура feed
 

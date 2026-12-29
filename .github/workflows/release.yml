@@ -269,15 +269,20 @@ jobs:
         id: deploy
         uses: actions/deploy-pages@v5
 
-  # After the feed: --target creates the tag, so a release beside a failed feed would spend it.
+  # Publish package assets even when this fork has not enabled Pages. When the
+  # signed feed is configured, still wait for its publication attempt.
   release:
     name: Publish release
     needs: [version, build, feed]
     # A dispatch republishes the feed and releases nothing, so this is the one
     # place that asks whether a release is actually being made.
     if: >-
-      vars.PUBLISH == 'true' &&
-      needs.version.outputs.release == 'true'
+      always() &&
+      needs.version.outputs.release == 'true' &&
+      needs.build.result == 'success' &&
+      (needs.feed.result == 'success' ||
+       needs.feed.result == 'skipped' ||
+       needs.feed.result == 'failure')
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -303,13 +308,29 @@ jobs:
             mv "$f" "dist/$(basename "$f" .apk)-$arch.apk"
           done
 
+      - name: Flatten package assets
+        run: |
+          find dist -mindepth 2 -type f \
+            \( -name '*.ipk' -o -name '*.apk' \) -print0 > /tmp/package-assets
+          while IFS= read -r -d '' f; do
+            target="dist/$(basename "$f")"
+            if [ -e "$target" ]; then
+              echo "duplicate release asset: $target"
+              exit 1
+            fi
+            mv "$f" "$target"
+          done < /tmp/package-assets
+
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.version.outputs.tag }}
         run: |
+          # Keep the manifest paths as basenames so the installer can verify
+          # each asset from a single temporary directory.
+          (cd dist && sha256sum *.ipk *.apk > SHA256SUMS)
           assets=$(find dist -type f \
-            \( -name '*.ipk' -o -name '*.apk' \) | sort)
+            \( -name '*.ipk' -o -name '*.apk' -o -name SHA256SUMS \) | sort)
           echo "$assets"
 
           # Fail loudly rather than let the upload silently drop one of a pair:

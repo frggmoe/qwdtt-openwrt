@@ -189,6 +189,9 @@ jobs:
       - name: MRTT WireGuard provisioning
         run: sh mrtt-client/tests/wg-setup.sh
 
+      - name: GitHub release installer assets
+        run: sh tests/install-release.sh
+
       - name: MRTT LuCI view syntax
         run: node --check luci-app-mrtt/htdocs/luci-static/resources/view/mrtt/services.js
 

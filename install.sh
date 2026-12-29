@@ -17,7 +17,11 @@ set -eu
 
 REPO_OWNER=frggmoe
 REPO_NAME=qwdtt-openwrt
+REPO_URL="https://github.com/$REPO_OWNER/$REPO_NAME"
 FEED_BASE="https://${REPO_OWNER}.github.io/${REPO_NAME}"
+RELEASES_BASE="$REPO_URL/releases"
+RELEASES_URL="$REPO_URL/releases/latest"
+RELEASES_API="https://api.github.com/repos/$REPO_OWNER/$REPO_NAME/releases/latest"
 # The 25.12 and 24.10 in the feed URLs below are the release series
 # .github/openwrt-targets.json builds for; a new one has to be added in both.
 
@@ -43,6 +47,9 @@ Usage: install.sh [-en] [-b URL] [-h]
   -en       do not install Russian LuCI translations ($I18N_PKGS)
   -b URL    override the feed base URL (for testing against a sandbox feed)
   -h        show this help
+
+If the signed feed is unavailable, packages are installed from:
+  $RELEASES_URL
 
 Run as root on the router:
   sh <(wget -O - https://raw.githubusercontent.com/$REPO_OWNER/$REPO_NAME/main/install.sh)
@@ -76,6 +83,133 @@ fetch() { # fetch URL DEST
 	fi
 }
 
+verify_release_asset() {
+	local path="$1" name record
+
+	name=${path##*/}
+	record=$(awk -v name="$name" \
+		'$2 == name || (substr($2, 1, 1) == "*" && substr($2, 2) == name) { print; exit }' \
+		"$RELEASE_CHECKSUMS")
+	[ -n "$record" ] || die "release checksum missing for $name"
+	printf '%s\n' "$record" >"$RELEASE_DIR/checksum"
+	(cd "$RELEASE_DIR" && sha256sum -c checksum >/dev/null) ||
+		die "release checksum failed for $name"
+}
+
+release_asset_path() {
+	local package="$1" kind="$2" format="$3" candidate asset path
+
+	asset=
+	while IFS= read -r candidate; do
+		if [ "$format" = ipk ]; then
+			if [ "$kind" = arch ]; then
+				case "$candidate" in
+				"$package"_"$RELEASE_VERSION"-r*_"$RELEASE_ARCH".ipk|\
+				"$package"_"$RELEASE_VERSION"-[0-9]*_"$RELEASE_ARCH".ipk)
+					asset=$candidate ;;
+				esac
+			else
+				case "$candidate" in
+				"$package"_"$RELEASE_VERSION"-r*_all.ipk|\
+				"$package"_"$RELEASE_VERSION"-[0-9]*_all.ipk)
+					asset=$candidate ;;
+				esac
+			fi
+		elif [ "$kind" = arch ]; then
+			case "$candidate" in
+			"$package"-"$RELEASE_VERSION"-r*-"$RELEASE_ARCH".apk|\
+			"$package"-"$RELEASE_VERSION"-[0-9]*-"$RELEASE_ARCH".apk)
+				asset=$candidate ;;
+			esac
+		else
+			case "$candidate" in
+			"$package"-"$RELEASE_VERSION"-r*.apk|\
+			"$package"-"$RELEASE_VERSION"-[0-9]*.apk)
+				asset=$candidate ;;
+			esac
+		fi
+	done <<EOF
+$RELEASE_ASSET_NAMES
+EOF
+	[ -n "$asset" ] || return 1
+
+	path="$RELEASE_DIR/$asset"
+	fetch "$RELEASES_BASE/download/$RELEASE_TAG/$asset" "$path" || return 1
+	verify_release_asset "$path"
+	printf '%s\n' "$path"
+}
+
+install_from_release() {
+	local format="$1" arch="$2" package path
+
+	command -v jsonfilter >/dev/null 2>&1 ||
+		die "jsonfilter is required to read GitHub release metadata"
+	command -v sha256sum >/dev/null 2>&1 ||
+		die "sha256sum is required to verify GitHub release packages"
+
+	RELEASE_ARCH=$arch
+	RELEASE_DIR=$(mktemp -d /tmp/qwdtt-release.XXXXXX) ||
+		die "cannot create a temporary directory for release packages"
+	trap 'rm -rf "${RELEASE_DIR:?}"' EXIT HUP INT TERM
+	RELEASE_JSON="$RELEASE_DIR/latest.json"
+	RELEASE_CHECKSUMS="$RELEASE_DIR/SHA256SUMS"
+
+	msg "signed feed unavailable; checking GitHub release: $RELEASES_URL"
+	fetch "$RELEASES_API" "$RELEASE_JSON" ||
+		die "cannot fetch GitHub release metadata: $RELEASES_URL"
+	RELEASE_TAG=$(jsonfilter -i "$RELEASE_JSON" -e '@.tag_name' 2>/dev/null || true)
+	case "$RELEASE_TAG" in
+		v[0-9]* ) RELEASE_VERSION=${RELEASE_TAG#v} ;;
+		*) die "GitHub repository has no published release" ;;
+	esac
+	case "$RELEASE_TAG" in
+		*[!A-Za-z0-9._+-]* ) die "invalid GitHub release tag: $RELEASE_TAG" ;;
+	esac
+	RELEASE_ASSET_NAMES=$(jsonfilter -i "$RELEASE_JSON" -e '@.assets[*].name' 2>/dev/null || true)
+	[ -n "$RELEASE_ASSET_NAMES" ] || die "GitHub release $RELEASE_TAG has no package assets"
+	fetch "$RELEASES_BASE/download/$RELEASE_TAG/SHA256SUMS" "$RELEASE_CHECKSUMS" ||
+		die "checksum manifest missing from GitHub release $RELEASE_TAG"
+
+	set --
+	for package in qwdtt-client mrtt-client; do
+		path=$(release_asset_path "$package" arch "$format") ||
+			die "$package for $arch is missing from GitHub release $RELEASE_TAG"
+		set -- "$@" "$path"
+	done
+	for package in luci-proto-qwdtt luci-app-mrtt; do
+		path=$(release_asset_path "$package" noarch "$format") ||
+			die "$package is missing from GitHub release $RELEASE_TAG"
+		set -- "$@" "$path"
+	done
+	if [ "$WANT_I18N" = 1 ]; then
+		for package in luci-i18n-qwdtt-ru luci-i18n-mrtt-ru; do
+			if path=$(release_asset_path "$package" noarch "$format"); then
+				set -- "$@" "$path"
+			else
+				warn "translation package $package is missing; skipping"
+			fi
+		done
+	fi
+
+	case "$format" in
+	apk)
+		apk update || warn "apk update could not read every feed; carrying on"
+		# APKs are checksummed against the release manifest; OpenWrt packages
+		# themselves are signed only when installed from the signed feed.
+		apk add --upgrade --allow-untrusted "$@"
+		;;
+	ipk)
+		opkg update || warn "opkg update could not read every feed; carrying on"
+		opkg install "$@"
+		;;
+	esac
+
+	rm -rf "${RELEASE_DIR:?}"
+	trap - EXIT HUP INT TERM
+	msg "installed packages from GitHub release $RELEASE_TAG"
+	post_install_hint
+}
+
 # The router's package architecture, e.g. aarch64_cortex-a53. Not from
 # `apk --print-arch`: that prints apk's CPU family, e.g. mipsel for mipsel_24kc.
 detect_pkgarch() {
@@ -101,14 +235,25 @@ install_via_feed() {
 	# verifies and the packages install trusted (no --allow-untrusted).
 	msg "trust key:    $key_url"
 	mkdir -p /etc/apk/keys /etc/apk/repositories.d
-	fetch "$key_url" "$APK_KEY_DEST" ||
-		die "could not download the trust key from $key_url"
-	grep -q "BEGIN PUBLIC KEY" "$APK_KEY_DEST" 2>/dev/null ||
-		die "the downloaded trust key is not a PEM public key -- is the feed published?"
+	if ! fetch "$key_url" "$APK_KEY_DEST"; then
+		warn "signed feed is unavailable; installing from GitHub release instead"
+		rm -f "$APK_KEY_DEST"
+		install_from_release apk "$arch"
+		return
+	fi
+	if ! grep -q "BEGIN PUBLIC KEY" "$APK_KEY_DEST" 2>/dev/null; then
+		warn "signed feed trust key is invalid; installing from GitHub release instead"
+		rm -f "$APK_KEY_DEST"
+		install_from_release apk "$arch"
+		return
+	fi
 
 	msg "feed:         $feed_url"
-	fetch "$feed_url" /dev/null ||
-		die "no qwdtt packages for $arch: $feed_url is missing"
+	if ! fetch "$feed_url" /dev/null; then
+		warn "signed feed is unavailable; installing from GitHub release instead"
+		install_from_release apk "$arch"
+		return
+	fi
 	printf '%s\n' "$feed_url" >"$APK_FEED_LIST"
 
 	msg "apk update"
@@ -120,7 +265,11 @@ install_via_feed() {
 	# the old version in place and says nothing.
 	msg "installing: $CORE_PKGS"
 	# shellcheck disable=SC2086
-	apk add --upgrade $CORE_PKGS
+	if ! apk add --upgrade $CORE_PKGS; then
+		warn "packages are unavailable from the signed feed; installing from GitHub release instead"
+		install_from_release apk "$arch"
+		return
+	fi
 
 	if [ "$WANT_I18N" = 1 ]; then
 		for package in $I18N_PKGS; do
@@ -142,8 +291,11 @@ install_via_opkg() {
 
 	msg "architecture: $arch"
 
-	command -v usign >/dev/null 2>&1 ||
-		die "usign is missing, so opkg cannot verify a signed feed. Install it first."
+	if ! command -v usign >/dev/null 2>&1; then
+		warn "usign is unavailable; installing from GitHub release instead"
+		install_from_release ipk "$arch"
+		return
+	fi
 
 	msg "trust key:    $key_url"
 	mkdir -p /etc/opkg/keys
@@ -151,21 +303,31 @@ install_via_opkg() {
 	# predictable path a local user can pre-create lets them swap the key
 	# before usign reads it and it is moved into the trusted directory.
 	keyfile=$(mktemp) || die "could not create a temporary file for the trust key"
-	fetch "$key_url" "$keyfile" ||
-		die "could not download the trust key from $key_url"
+	if ! fetch "$key_url" "$keyfile"; then
+		warn "signed feed is unavailable; installing from GitHub release instead"
+		rm -f "$keyfile"
+		install_from_release ipk "$arch"
+		return
+	fi
 
 	# The file name under /etc/opkg/keys has to be the key's own id: opkg reads
 	# the signer id out of the signature and looks for a file of that name.
-	keyid=$(usign -F -p "$keyfile" 2>/dev/null) ||
-		die "the downloaded trust key is not a usign public key -- is the feed published?"
-	echo "$keyid" | grep -qx '[0-9a-f]\{16\}' ||
-		die "the downloaded trust key is not a usign public key -- is the feed published?"
+	keyid=$(usign -F -p "$keyfile" 2>/dev/null || true)
+	if ! echo "$keyid" | grep -qx '[0-9a-f]\{16\}'; then
+		warn "signed feed trust key is invalid; installing from GitHub release instead"
+		rm -f "$keyfile"
+		install_from_release ipk "$arch"
+		return
+	fi
 	mv "$keyfile" "/etc/opkg/keys/$keyid"
 	msg "key id:       $keyid"
 
 	msg "feed:         $feed_url"
-	fetch "$feed_url/Packages.gz" /dev/null ||
-		die "no qwdtt packages for $arch: $feed_url/Packages.gz is missing"
+	if ! fetch "$feed_url/Packages.gz" /dev/null; then
+		warn "signed feed is unavailable; installing from GitHub release instead"
+		install_from_release ipk "$arch"
+		return
+	fi
 	printf 'src/gz qwdtt %s\n' "$feed_url" >"$OPKG_FEED_CONF"
 
 	msg "opkg update"
@@ -174,7 +336,11 @@ install_via_opkg() {
 
 	msg "installing: $CORE_PKGS"
 	# shellcheck disable=SC2086
-	opkg install $CORE_PKGS
+	if ! opkg install $CORE_PKGS; then
+		warn "packages are unavailable from the signed feed; installing from GitHub release instead"
+		install_from_release ipk "$arch"
+		return
+	fi
 	# `opkg install` is a no-op on a package that is already installed, so
 	# without this a re-run to pick up a new release leaves the old version
 	# in place. It runs second because `opkg upgrade` needs them installed.
