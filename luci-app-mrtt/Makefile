@@ -16,3 +16,5 @@ LUCI_DEPENDS:=+luci-base +mrtt-client +rpcd-mod-ucode +luci-proto-wireguard
 LUCI_PKGARCH:=all
 
 include $(TOPDIR)/feeds/luci/luci.mk
+
+# call BuildPackage - OpenWrt buildroot signature
