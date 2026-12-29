@@ -325,13 +325,32 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.version.outputs.tag }}
+          IPK_PRIVATE_KEY: ${{ secrets.IPK_PRIVATE_KEY }}
         run: |
+          test -n "$IPK_PRIVATE_KEY" || {
+            echo "IPK_PRIVATE_KEY is required to sign release checksums"
+            exit 1
+          }
+
           # Keep the manifest paths as basenames so the installer can verify
           # each asset from a single temporary directory.
           # GitHub rewrites ~ to . in asset names; match the published basenames in the manifest.
           (cd dist && sha256sum *.ipk *.apk | sed 's/~/./g' > SHA256SUMS)
+
+          docker run --rm --user 0:0 -e IPK_PRIVATE_KEY \
+            -v "$PWD:/w" -w /w \
+            "ghcr.io/openwrt/sdk:${{ needs.build.outputs.ipk_sdk }}" \
+            sh -c 'set -eu
+                   ( umask 077; printf "%s\n" "$IPK_PRIVATE_KEY" > /tmp/release-key )
+                   u=/builder/staging_dir/host/bin/usign
+                   $u -S -m /w/dist/SHA256SUMS -s /tmp/release-key \
+                     -x /w/dist/SHA256SUMS.sig
+                   $u -V -m /w/dist/SHA256SUMS \
+                     -p /w/keys/qwdtt-usign.pub -x /w/dist/SHA256SUMS.sig'
+          sudo chown "$(id -u):$(id -g)" dist/SHA256SUMS.sig
+
           assets=$(find dist -type f \
-            \( -name '*.ipk' -o -name '*.apk' -o -name SHA256SUMS \) | sort)
+            \( -name '*.ipk' -o -name '*.apk' -o -name SHA256SUMS -o -name SHA256SUMS.sig \) | sort)
           echo "$assets"
 
           # Fail loudly rather than let the upload silently drop one of a pair:

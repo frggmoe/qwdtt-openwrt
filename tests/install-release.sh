@@ -20,6 +20,7 @@ awk '
 RELEASE_VERSION=1.5.2
 RELEASE_ARCH=aarch64_cortex-a53
 RELEASE_TAG=v1.5.2
+RELEASE_SIGNING_KEY_URL=https://example.invalid/qwdtt-usign.pub
 RELEASES_ASSETS_API=https://api.github.com/repos/frggmoe/qwdtt-openwrt/releases/assets
 RELEASE_DIR="$tmp/packages"
 mkdir -p "$RELEASE_DIR"
@@ -30,6 +31,7 @@ qwdtt-client_1.5.2-r1_mipsel_24kc.ipk
 luci-proto-qwdtt_1.5.2-r1_all.ipk
 mrtt-client-1.5.2-r1-aarch64_cortex-a53.apk
 luci-app-mrtt-1.5.2-r1.apk
+SHA256SUMS.sig
 EOF
 )
 RELEASE_ASSET_IDS=$(cat <<'EOF'
@@ -38,17 +40,45 @@ RELEASE_ASSET_IDS=$(cat <<'EOF'
 103
 104
 105
+106
 EOF
 )
 
 fetch_release_asset() {
+	release_asset_id "$1" >/dev/null 2>&1 || return 1
 	printf 'synthetic package\n' >"$2"
+}
+
+fetch() {
+	printf 'synthetic public key\n' >"$2"
+}
+
+usign() {
+	[ "${USIGN_FAIL:-0}" != 1 ] &&
+		[ "$1" = -V ] &&
+		[ "$2" = -m ] && [ "$3" = "$RELEASE_CHECKSUMS" ] &&
+		[ "$4" = -p ] && [ "$5" = "$RELEASE_DIR/qwdtt-usign.pub" ] &&
+		[ "$6" = -x ] && [ "$7" = "$RELEASE_DIR/SHA256SUMS.sig" ] &&
+		[ -s "$3" ] && [ -s "$5" ] && [ -s "$7" ]
 }
 
 hash=$(printf 'synthetic package\n' | sha256sum | awk '{ print $1 }')
 for asset in $RELEASE_ASSET_NAMES; do
 	printf '%s  %s\n' "$hash" "$asset" >>"$RELEASE_CHECKSUMS"
 done
+
+verify_release_signature
+USIGN_FAIL=1
+if (verify_release_signature) >/dev/null 2>&1; then
+	die "accepted an invalid release checksum-manifest signature"
+fi
+USIGN_FAIL=0
+saved_assets=$RELEASE_ASSET_NAMES
+RELEASE_ASSET_NAMES=$(printf '%s\n' "$saved_assets" | sed '/^SHA256SUMS.sig$/d')
+if (verify_release_signature) >/dev/null 2>&1; then
+	die "accepted a release without a checksum-manifest signature"
+fi
+RELEASE_ASSET_NAMES=$saved_assets
 
 assert_asset() {
 	local actual
@@ -88,4 +118,4 @@ if (release_asset_path qwdtt-client arch ipk) >/dev/null 2>&1; then
 	die "accepted a package with an incorrect checksum"
 fi
 
-echo "GitHub release installer selection and checksum tests: ok"
+echo "GitHub release installer selection, signature and checksum tests: ok"

@@ -5,14 +5,26 @@ msgstr ""
 "Language: ru\n"
 "Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
 
-msgid "Add WireGuard relay"
-msgstr "Добавить ретранслятор WireGuard"
+msgid "Add MRTT service"
+msgstr "Добавить сервис MRTT"
+
+msgid "Raw-IP tunnel"
+msgstr "RAW-IP-туннель"
+
+msgid "WireGuard relay"
+msgstr "Ретранслятор WireGuard"
+
+msgid "Tunnel mode"
+msgstr "Режим туннеля"
+
+msgid "Raw mode requires the server to expose its separate -listen-raw UDP listener."
+msgstr "Для RAW-режима сервер должен включить отдельный UDP-listener параметром -listen-raw."
 
 msgid "Import the MRTT link. Its server keeps the linked account; no account credentials are stored on the router."
 msgstr "Импортируйте ссылку MRTT. Сервер хранит привязанный аккаунт; данные аккаунта на роутере не сохраняются."
 
-msgid "Service name (max 12 characters)"
-msgstr "Имя сервиса (не более 12 символов)"
+msgid "Service name"
+msgstr "Имя сервиса"
 
 msgid "MRTT link"
 msgstr "Ссылка MRTT"
@@ -32,17 +44,23 @@ msgstr "Ссылка содержит порт административног�
 msgid "Link imported. Choose the account source, then save."
 msgstr "Ссылка импортирована. Выберите источник аккаунта и сохраните настройки."
 
+msgid "Link imported. Confirm the UDP port matches the server raw listener."
+msgstr "Ссылка импортирована. Проверьте, что UDP-порт совпадает с RAW-listener сервера."
+
 msgid "Import link"
 msgstr "Импортировать ссылку"
 
-msgid "Only WireGuard relay mode is created here."
-msgstr "Здесь создаются только ретрансляторы WireGuard."
+msgid "The link does not identify a separate raw-listener port."
+msgstr "В ссылке не указан отдельный порт RAW-listener."
 
 msgid "Server host"
 msgstr "Адрес сервера"
 
 msgid "Server UDP port"
 msgstr "UDP-порт сервера"
+
+msgid "For raw mode, enter the exact UDP port configured by the server’s -listen-raw option."
+msgstr "Для RAW-режима укажите точный UDP-порт из параметра -listen-raw сервера."
 
 msgid "Local relay port"
 msgstr "Локальный порт ретранслятора"
@@ -62,8 +80,20 @@ msgstr "Воркеры"
 msgid "The client starts workers in groups of 9; use 9, 18, …, up to 108."
 msgstr "Клиент запускает воркеры группами по 9; укажите 9, 18, …, до 108."
 
-msgid "Use a service name of 1–12 letters, digits or underscores."
-msgstr "Имя сервиса должно содержать от 1 до 12 латинских букв, цифр или подчёркиваний."
+msgid "Use a WireGuard service name of 1–12 letters, digits or underscores."
+msgstr "Имя WireGuard-сервиса должно содержать от 1 до 12 латинских букв, цифр или подчёркиваний."
+
+msgid "Use a raw service name of 1–15 letters, digits or underscores."
+msgstr "Имя RAW-сервиса должно содержать от 1 до 15 латинских букв, цифр или подчёркиваний."
+
+msgid "No free IPv4 routing table is available."
+msgstr "Нет свободной таблицы маршрутизации IPv4."
+
+msgid "No free routing-rule priority is available."
+msgstr "Нет свободного приоритета правила маршрутизации."
+
+msgid "The network section %s is already in use."
+msgstr "Секция сети %s уже используется."
 
 msgid "That service name is already in use."
 msgstr "Это имя сервиса уже используется."
@@ -80,26 +110,26 @@ msgstr "Укажите пароль подключения без управля
 msgid "Workers must be a multiple of 9 between 9 and 108."
 msgstr "Количество воркеров должно быть кратно 9 и находиться в диапазоне от 9 до 108."
 
-msgid "The service identifier or local relay port is already used by %s."
-msgstr "Идентификатор сервиса или локальный порт ретранслятора уже используется сервисом %s."
+msgid "The service identifier or WireGuard relay port is already used by %s."
+msgstr "Идентификатор сервиса или порт WireGuard-ретранслятора уже используется сервисом %s."
 
 msgid "Save and apply"
 msgstr "Сохранить и применить"
 
-msgid "Remove this MRTT WireGuard service and its generated carrier?"
-msgstr "Удалить этот сервис MRTT WireGuard и созданный для него интерфейс?"
+msgid "Remove this MRTT service and any generated WireGuard carrier?"
+msgstr "Удалить этот сервис MRTT и созданный для него WireGuard-интерфейс?"
 
 msgid "Remove"
 msgstr "Удалить"
 
-msgid "MRTT WireGuard services"
-msgstr "Сервисы MRTT WireGuard"
+msgid "MRTT services"
+msgstr "Сервисы MRTT"
 
-msgid "Manage MRTT server links and WireGuard relays here. The relay creates and repairs its WireGuard interface, routes and firewall rules when the server configuration arrives."
-msgstr "Управляйте ссылками серверов MRTT и ретрансляторами WireGuard. При получении конфигурации сервера ретранслятор создаст или восстановит интерфейс WireGuard, маршруты и правила брандмауэра."
+msgid "Manage MRTT server links, raw-IP tunnels and WireGuard relays here. Raw mode uses the server’s separate raw listener; WireGuard mode creates and repairs its carrier when the server configuration arrives."
+msgstr "Управляйте ссылками MRTT, RAW-IP-туннелями и WireGuard-ретрансляторами. RAW-режим использует отдельный listener сервера; WireGuard-режим создает или восстанавливает carrier после получения конфигурации."
 
-msgid "No WireGuard relay services are configured yet."
-msgstr "Сервисы WireGuard пока не настроены."
+msgid "No MRTT services are configured yet."
+msgstr "Сервисы MRTT пока не настроены."
 
 msgid "Add service"
 msgstr "Добавить сервис"

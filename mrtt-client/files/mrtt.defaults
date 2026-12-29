@@ -13,8 +13,8 @@
 # unrecognised. Measured on a router: 65 seconds to resume and the far end gone
 # before it did, against 5 seconds and an unbroken transfer without it. The
 # LAN still needs its source rewritten, so /lib/netifd/mrtt-wg-setup.sh writes
-# a plain SNAT rule per carrier to the IPv4 address the server assigned; SNAT
-# registers no such notifier. Only the selected route_lan carrier gets a LAN
+# a plain SNAT rule per tunnel to the IPv4 address the server assigned; SNAT
+# registers no such notifier. Only the selected route_lan tunnel gets a LAN
 # policy rule, so concurrently active tunnels do not compete for LAN traffic.
 #
 # input is DROP rather than the REJECT a WAN zone would use, for the same

@@ -3,15 +3,15 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=luci-app-mrtt
-PKG_VERSION:=1.5.3
+PKG_VERSION:=1.5.4
 PKG_RELEASE:=1
 
 PKG_MAINTAINER:=
 LUCI_MAINTAINER:=
 PKG_LICENSE:=GPL-3.0-or-later
 
-LUCI_TITLE:=MRTT WireGuard services
-LUCI_DESCRIPTION:=Manage server-bound MRTT links and isolated WireGuard relays
+LUCI_TITLE:=MRTT services
+LUCI_DESCRIPTION:=Manage server-bound MRTT raw-IP tunnels and WireGuard relays
 LUCI_DEPENDS:=+luci-base +mrtt-client +rpcd-mod-ucode +luci-proto-wireguard
 LUCI_PKGARCH:=all
 

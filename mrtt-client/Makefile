@@ -3,7 +3,7 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=mrtt-client
-PKG_VERSION:=1.5.3
+PKG_VERSION:=1.5.4
 PKG_RELEASE:=1
 
 PKG_MAINTAINER:=
@@ -15,14 +15,15 @@ define Package/mrtt-client
   SECTION:=net
   CATEGORY:=Network
   SUBMENU:=VPN
-  TITLE:=MRTT WireGuard relay client
+  TITLE:=MRTT raw and WireGuard client
   URL:=https://github.com/frggmoe/qwdtt-openwrt
   DEPENDS:=+ca-bundle +kmod-tun +ip-full +kmod-wireguard +wireguard-tools
 endef
 
 define Package/mrtt-client/description
-The MRTT server-bound WireGuard relay client. It has its own binary, netifd
-protocol, runtime files and firewall zone and can coexist with qwdtt-client.
+The MRTT server-bound raw-IP and WireGuard relay client. It has its own binary,
+netifd protocol, runtime files and firewall zone and can coexist with
+qwdtt-client.
 endef
 
 define Build/Prepare
@@ -41,6 +42,7 @@ define Package/mrtt-client/install
 	$(INSTALL_BIN) ./files/mrtt-client $(1)/usr/bin/mrtt-client
 	$(INSTALL_DIR) $(1)/lib/netifd/proto
 	$(INSTALL_BIN) ./files/mrtt.sh $(1)/lib/netifd/proto/mrtt.sh
+	$(INSTALL_BIN) ./files/mrtt-up.sh $(1)/lib/netifd/mrtt-up.sh
 	$(INSTALL_BIN) ./files/mrtt-error.sh $(1)/lib/netifd/mrtt-error.sh
 	$(INSTALL_BIN) ./files/mrtt-relay-up.sh $(1)/lib/netifd/mrtt-relay-up.sh
 	$(INSTALL_BIN) ./files/mrtt-wg-setup.sh $(1)/lib/netifd/mrtt-wg-setup.sh

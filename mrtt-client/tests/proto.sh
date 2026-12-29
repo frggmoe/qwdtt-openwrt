@@ -11,6 +11,7 @@ mrtt0.server_access=bound-token
 mrtt0.auth_mode=server
 mrtt0.device_id=router-one
 mrtt0.hash=vkteams
+mrtt0.peer_port=56000
 mrtt0.listen_port=9000
 mrtt1.proto=mrtt
 mrtt1.mode=wireguard
@@ -56,6 +57,7 @@ uci() {
 		case "$2" in
 		'system.@system[0].zonename') echo UTC ;;
 		network.*.proto) section=${2#network.}; cfg "${section%.proto}" proto ;;
+		network.*.mode) section=${2#network.}; cfg "${section%.mode}" mode ;;
 		*) return 1 ;;
 		esac ;;
 	esac
@@ -68,6 +70,7 @@ proto_export() { printf 'export: %s\n' "$1"; }
 proto_notify_error() { printf 'refused: %s\n' "$2"; }
 proto_block_restart() { :; }
 proto_run_command() { shift; printf 'run: %s\n' "$*"; }
+proto_kill_command() { printf 'killed: %s\n' "$1"; }
 proto_kill_command() { :; }
 
 INCLUDE_ONLY=1
@@ -77,6 +80,7 @@ export MRTT_RUN_DIR
 . ./mrtt-client/files/mrtt.sh
 
 relay_device() { printf 'device: %s\n' "$1"; }
+drop_device() { printf 'dropped: %s\n' "$1"; }
 
 fail() {
 	echo "$*" >&2
@@ -90,7 +94,7 @@ case "$got" in
 esac
 case "$got" in
 	*"device: mrtt0"*"run: /usr/bin/mrtt-client -netifd -mode vpn -listen 127.0.0.2:9000 -peer server.example:56000"*) ;;
-	*) fail "WireGuard-only setup did not create the isolated endpoint: $got" ;;
+	*) fail "WireGuard setup did not create the isolated endpoint: $got" ;;
 esac
 case "$got" in *"-vk-auth server"*) ;; *) fail "server-linked account mode was not passed to the client: $got" ;; esac
 
@@ -122,9 +126,39 @@ case "$got" in *"refused: MISSING_SERVER_ACCESS"*) ;; *) fail "server mode witho
 set_cfg mrtt0.server_access bound-token
 
 set_cfg mrtt0.mode rawtun
+set_cfg mrtt0.peer_port 56003
+set_cfg mrtt0.ip4table 51820
+got=$(proto_mrtt_setup mrtt0)
+case "$got" in
+	*"run: /usr/bin/mrtt-client -netifd -mode rawtun -tun-name mrtt0 -peer server.example:56003"*) ;;
+	*) fail "raw mode did not start the client on the raw listener: $got" ;;
+esac
+case "$got" in
+	*"device: mrtt0"*|*"-listen"*) fail "raw mode created a relay placeholder or local relay: $got" ;;
+esac
+
+set_cfg mrtt0.peer_port ''
 got=$(proto_mrtt_setup mrtt0 || true)
-case "$got" in *"refused: INVALID_MODE"*) ;; *) fail "rawtun mode was not refused: $got" ;; esac
+case "$got" in *"refused: MISSING_RAW_PORT"*) ;; *) fail "raw mode without an explicit listener port was not refused: $got" ;; esac
+set_cfg mrtt0.peer_port 56003
+
+set_cfg mrtt0.ip4table ''
+got=$(proto_mrtt_setup mrtt0 || true)
+case "$got" in *"refused: MISSING_IP4TABLE"*) ;; *) fail "raw mode without an isolated routing table was not refused: $got" ;; esac
+set_cfg mrtt0.ip4table 51820
+
+set_cfg mrtt0.peer_port 70000
+got=$(proto_mrtt_setup mrtt0 || true)
+case "$got" in *"refused: INVALID_PEER_PORT"*) ;; *) fail "raw mode with an invalid listener port was not refused: $got" ;; esac
+set_cfg mrtt0.peer_port 56000
 set_cfg mrtt0.mode wireguard
+
+set_cfg mrtt0.mode rawtun
+got=$(proto_mrtt_teardown mrtt0)
+case "$got" in *"dropped: mrtt0"*) fail "raw TUN was dropped during client restart: $got" ;; esac
+set_cfg mrtt0.mode wireguard
+got=$(proto_mrtt_teardown mrtt0)
+case "$got" in *"dropped: mrtt0"*) ;; *) fail "switching away from raw mode did not drop its TUN: $got" ;; esac
 
 set_cfg mrtt0.device_id router-three
 got=$(proto_mrtt_setup mrtt0 || true)

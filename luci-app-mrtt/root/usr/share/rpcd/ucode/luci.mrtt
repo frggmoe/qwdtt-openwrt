@@ -16,7 +16,8 @@ const methods = {
 			fd.write(`${req.args?.link ?? ''}`);
 			fd.close();
 
-			const proc = popen('/usr/bin/mrtt-client -parse-link -mrtt-only -mode vpn' +
+			const mode = req.args?.mode == 'rawtun' ? 'rawtun' : 'vpn';
+			const proc = popen('/usr/bin/mrtt-client -parse-link -mrtt-only -mode ' + mode +
 				(req.args?.no_dtls ? ' -notls' : '') + ` < ${path} 2>&1`);
 			const text = trim(proc?.read('all') ?? '');
 			const status = proc?.close();
