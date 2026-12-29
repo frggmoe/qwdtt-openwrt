@@ -180,6 +180,24 @@ func TestTurnBindingAutoFallbackOnlyWhenNoBindingExists(t *testing.T) {
 	}
 }
 
+func TestConfigureMRTTAuthModeRequiresAndPinsServerBinding(t *testing.T) {
+	if err := configureMRTTAuthMode("server", nil); err == nil {
+		t.Fatal("server-linked account mode accepted a missing binding")
+	}
+
+	binding := &turnBinding{auto: true}
+	if err := configureMRTTAuthMode("server", binding); err != nil {
+		t.Fatal(err)
+	}
+	if binding.auto {
+		t.Fatal("explicit server-linked account mode still permits a VK Teams fallback")
+	}
+
+	if err := configureMRTTAuthMode(vkAuthModeTeams, nil); err != nil {
+		t.Fatalf("VK Teams mode rejected: %v", err)
+	}
+}
+
 func pinnedTestMetadata(t *testing.T, server *httptest.Server, fields string) string {
 	t.Helper()
 	cert := server.TLS.Certificates[0].Certificate[0]

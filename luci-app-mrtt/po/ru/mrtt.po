@@ -29,8 +29,8 @@ msgstr "Не удалось прочитать ссылку."
 msgid "The link contains the admin API port; the default WireGuard port will be used."
 msgstr "Ссылка содержит порт административного API; будет использован стандартный порт WireGuard."
 
-msgid "Link imported. Set a unique device ID, then save."
-msgstr "Ссылка импортирована. Укажите уникальный ID устройства и сохраните настройки."
+msgid "Link imported. Choose the account source, then save."
+msgstr "Ссылка импортирована. Выберите источник аккаунта и сохраните настройки."
 
 msgid "Import link"
 msgstr "Импортировать ссылку"
@@ -56,9 +56,6 @@ msgstr "Направлять LAN через этот туннель"
 msgid "Only one MRTT service can be the default route for the LAN."
 msgstr "Только один сервис MRTT может быть маршрутом по умолчанию для LAN."
 
-msgid "Unique device ID"
-msgstr "Уникальный ID устройства"
-
 msgid "Workers"
 msgstr "Воркеры"
 
@@ -80,14 +77,11 @@ msgstr "Порты сервера и локального ретранслято
 msgid "Enter a connection password without control characters."
 msgstr "Укажите пароль подключения без управляющих символов."
 
-msgid "Enter a unique device ID."
-msgstr "Укажите уникальный ID устройства."
-
 msgid "Workers must be a multiple of 9 between 9 and 108."
 msgstr "Количество воркеров должно быть кратно 9 и находиться в диапазоне от 9 до 108."
 
-msgid "The device ID or local relay port is already used by %s."
-msgstr "ID устройства или локальный порт ретранслятора уже используется сервисом %s."
+msgid "The service identifier or local relay port is already used by %s."
+msgstr "Идентификатор сервиса или локальный порт ретранслятора уже используется сервисом %s."
 
 msgid "Save and apply"
 msgstr "Сохранить и применить"
@@ -109,3 +103,24 @@ msgstr "Сервисы WireGuard пока не настроены."
 
 msgid "Add service"
 msgstr "Добавить сервис"
+
+msgid "Account linked to this MRTT link"
+msgstr "Аккаунт, привязанный к этой ссылке MRTT"
+
+msgid "VK Teams"
+msgstr "VK Teams"
+
+msgid "Account source"
+msgstr "Источник аккаунта"
+
+msgid "Server-linked mode does not silently fall back to VK Teams."
+msgstr "Режим привязанного аккаунта не переключается на VK Teams автоматически."
+
+msgid "The browser cannot generate a service identifier."
+msgstr "Браузер не может создать идентификатор сервиса."
+
+msgid "Import an MRTT link with a server-linked account, or select VK Teams."
+msgstr "Импортируйте ссылку MRTT с привязанным аккаунтом или выберите VK Teams."
+
+msgid "MRTT relay (manage in Applications > Services)"
+msgstr "Ретранслятор MRTT (управление в Приложения > Сервисы)"

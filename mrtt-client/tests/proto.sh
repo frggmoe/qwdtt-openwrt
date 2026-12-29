@@ -8,6 +8,7 @@ mrtt0.mode=wireguard
 mrtt0.peer_host=server.example
 mrtt0.password=secret
 mrtt0.server_access=bound-token
+mrtt0.auth_mode=server
 mrtt0.device_id=router-one
 mrtt0.hash=vkteams
 mrtt0.listen_port=9000
@@ -91,6 +92,12 @@ case "$got" in
 	*"device: mrtt0"*"run: /usr/bin/mrtt-client -netifd -mode vpn -listen 127.0.0.2:9000 -peer server.example:56000"*) ;;
 	*) fail "WireGuard-only setup did not create the isolated endpoint: $got" ;;
 esac
+case "$got" in *"-vk-auth server"*) ;; *) fail "server-linked account mode was not passed to the client: $got" ;; esac
+
+set_cfg mrtt0.auth_mode ''
+got=$(proto_mrtt_setup mrtt0)
+case "$got" in *"-vk-auth server"*) ;; *) fail "legacy link binding did not default to server account mode: $got" ;; esac
+set_cfg mrtt0.auth_mode server
 
 # A qWDTT relay may use the same port because it binds 127.0.0.1, not MRTT's
 # 127.0.0.2.
@@ -104,6 +111,16 @@ case "$got" in
 esac
 SECTION=mrtt0
 
+set_cfg mrtt0.auth_mode teams
+got=$(proto_mrtt_setup mrtt0)
+case "$got" in *"-vk-auth teams"*) ;; *) fail "VK Teams mode was not passed to the client: $got" ;; esac
+set_cfg mrtt0.auth_mode server
+
+set_cfg mrtt0.server_access ''
+got=$(proto_mrtt_setup mrtt0 || true)
+case "$got" in *"refused: MISSING_SERVER_ACCESS"*) ;; *) fail "server mode without link binding was not refused: $got" ;; esac
+set_cfg mrtt0.server_access bound-token
+
 set_cfg mrtt0.mode rawtun
 got=$(proto_mrtt_setup mrtt0 || true)
 case "$got" in *"refused: INVALID_MODE"*) ;; *) fail "rawtun mode was not refused: $got" ;; esac
@@ -111,7 +128,7 @@ set_cfg mrtt0.mode wireguard
 
 set_cfg mrtt0.device_id router-three
 got=$(proto_mrtt_setup mrtt0 || true)
-case "$got" in *"refused: DUPLICATE_DEVICE_ID"*) ;; *) fail "device ID shared with qWDTT was not refused: $got" ;; esac
+case "$got" in *"refused: DUPLICATE_SERVICE_ID"*) ;; *) fail "service identifier shared with qWDTT was not refused: $got" ;; esac
 set_cfg mrtt0.device_id router-one
 
 set_cfg mrtt0.listen_port 9001
@@ -121,6 +138,6 @@ set_cfg mrtt0.listen_port 9000
 
 set_cfg mrtt0.device_id router-two
 got=$(proto_mrtt_setup mrtt0 || true)
-case "$got" in *"refused: DUPLICATE_DEVICE_ID"*) ;; *) fail "duplicate MRTT device ID was not refused: $got" ;; esac
+case "$got" in *"refused: DUPLICATE_SERVICE_ID"*) ;; *) fail "duplicate MRTT service identifier was not refused: $got" ;; esac
 
 echo "mrtt.sh: ok"
