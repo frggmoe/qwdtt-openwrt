@@ -43,6 +43,21 @@ type turnBinding struct {
 
 var activeTurnBinding *turnBinding
 
+func configureMRTTAuthMode(mode string, binding *turnBinding) error {
+	switch mode {
+	case vkAuthModeTeams:
+		return nil
+	case "server":
+		if binding == nil {
+			return errors.New("server-linked account mode requires a usable MRTT link binding")
+		}
+		binding.auto = false
+		return nil
+	default:
+		return fmt.Errorf("unsupported account source %q", mode)
+	}
+}
+
 func newTurnBinding(peer, password, raw string) (*turnBinding, error) {
 	if strings.TrimSpace(raw) == "" {
 		return nil, nil

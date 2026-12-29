@@ -313,10 +313,25 @@ func main() {
 	*vkClientID = cmp.Or(*vkClientID, netifdEnv("VK_CLIENT_ID"), fileConfig.VKClientID)
 	*vkClientSecret = cmp.Or(*vkClientSecret, netifdEnv("VK_CLIENT_SECRET"), fileConfig.VKClientSec)
 	serverAccess := cmp.Or(netifdEnv("SERVER_ACCESS"), fileConfig.ServerAccess)
+	if netifdIsMRTT() {
+		switch activeVkAuthMode {
+		case vkAuthModeTeams:
+			serverAccess = ""
+		case "server":
+			if serverAccess == "" {
+				log.Fatal("[CLIENT] server-linked account mode requires server_access from the MRTT link")
+			}
+		}
+	}
 	if !*checkHashes {
 		activeTurnBinding, err = newTurnBinding(*peerAddr, *connPassword, serverAccess)
 		if err != nil {
 			log.Fatalf("[CLIENT] MRTT server binding: %v", err)
+		}
+		if netifdIsMRTT() {
+			if err := configureMRTTAuthMode(activeVkAuthMode, activeTurnBinding); err != nil {
+				log.Fatalf("[CLIENT] MRTT account source: %v", err)
+			}
 		}
 		if activeTurnBinding != nil && activeTurnBinding.auto {
 			activeVkAuthMode = setVkAuthMode(vkAuthModeTeams)

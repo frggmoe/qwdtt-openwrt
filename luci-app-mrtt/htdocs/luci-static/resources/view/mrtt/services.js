@@ -43,6 +43,16 @@ function defaultName() {
 	return name;
 }
 
+function newDeviceID() {
+	var bytes = new Uint8Array(16);
+	if (!window.crypto || !window.crypto.getRandomValues)
+		throw new Error(_('The browser cannot generate a service identifier.'));
+	window.crypto.getRandomValues(bytes);
+	return Array.prototype.map.call(bytes, function(value) {
+		return ('0' + value.toString(16)).slice(-2);
+	}).join('');
+}
+
 function nextPort() {
 	var used = {};
 	uci.sections('network', 'interface', function(section) {
@@ -80,8 +90,13 @@ function editor(section, isNew) {
 	var port = textInput(section.peer_port || '56000');
 	var localPort = textInput(section.listen_port || nextPort());
 	var password = textInput(section.password, 'password');
-	var device = textInput(section.device_id, 'text', 'router-name');
+	var deviceID = section.device_id || null;
 	var workers = textInput(section.workers || '9', 'number');
+	var authMode = E('select', {}, [
+		E('option', { 'value': 'server' }, [ _('Account linked to this MRTT link') ]),
+		E('option', { 'value': 'teams' }, [ _('VK Teams') ])
+	]);
+	authMode.value = section.auth_mode || (section.server_access ? 'server' : 'teams');
 	var routeLan = E('input', {
 		'type': 'checkbox',
 		'checked': section.route_lan == null
@@ -100,7 +115,6 @@ function editor(section, isNew) {
 		peer_port: port,
 		listen_port: localPort,
 		password: password,
-		device_id: device,
 		workers: workers
 	};
 	var box = E('section', { 'class': 'cbi-section' }, [
@@ -147,10 +161,11 @@ function editor(section, isNew) {
 					if (s.workers)
 						setValue({ fields: fields }, 'workers', s.workers);
 					editorServerAccess = s.server_access || '';
+					authMode.value = editorServerAccess ? 'server' : 'teams';
 					link.value = '';
 					status.textContent = s.warnings && s.warnings.indexOf('admin_port') >= 0
 						? _('The link contains the admin API port; the default WireGuard port will be used.')
-						: _('Link imported. Set a unique device ID, then save.');
+						: _('Link imported. Choose the account source, then save.');
 				}).catch(function(error) {
 					status.textContent = error.message;
 				});
@@ -162,9 +177,10 @@ function editor(section, isNew) {
 	field('peer_port', _('Server UDP port'), port);
 	field('listen_port', _('Local relay port'), localPort);
 	field('password', _('Connection password'), password);
+	field('auth_mode', _('Account source'), authMode,
+		_('Server-linked mode does not silently fall back to VK Teams.'));
 	field('route_lan', _('Route LAN through this tunnel'), routeLan,
 		_('Only one MRTT service can be the default route for the LAN.'));
-	field('device_id', _('Unique device ID'), device);
 	field('workers', _('Workers'), workers,
 		_('The client starts workers in groups of 9; use 9, 18, …, up to 108.'));
 
@@ -179,8 +195,14 @@ function editor(section, isNew) {
 				var host = address.value.trim();
 				var peerPort = port.value.trim() || '56000';
 				var relayPort = localPort.value.trim() || '9000';
-				var deviceID = device.value.trim();
 				var workerCount = Number(workers.value);
+				try {
+					if (!deviceID || /[\s\u0000-\u001f|]/.test(deviceID))
+						deviceID = newDeviceID();
+				}
+				catch (error) {
+					return notify(error.message, true);
+				}
 				if (!/^[A-Za-z0-9_]{1,12}$/.test(name))
 					return notify(_('Use a service name of 1–12 letters, digits or underscores.'), true);
 				if (uci.get('network', name) != null && name != section['.name'])
@@ -192,8 +214,8 @@ function editor(section, isNew) {
 					return notify(_('Server and local ports must be between 1 and 65535.'), true);
 				if (!password.value || /[\u0000-\u001f]/.test(password.value))
 					return notify(_('Enter a connection password without control characters.'), true);
-				if (!deviceID || /[\s\u0000-\u001f]/.test(deviceID))
-					return notify(_('Enter a unique device ID.'), true);
+				if (authMode.value == 'server' && !editorServerAccess)
+					return notify(_('Import an MRTT link with a server-linked account, or select VK Teams.'), true);
 				if (!Number.isInteger(workerCount) || workerCount < 9 ||
 					workerCount > 108 || workerCount % 9 != 0)
 					return notify(_('Workers must be a multiple of 9 between 9 and 108.'), true);
@@ -208,7 +230,7 @@ function editor(section, isNew) {
 						owner = owner || other['.name'];
 				});
 				if (owner)
-					return notify(_('The device ID or local relay port is already used by %s.').format(owner), true);
+					return notify(_('The service identifier or local relay port is already used by %s.').format(owner), true);
 
 				if (routeLan.checked) {
 					uci.sections('network', 'interface', function(other) {
@@ -233,7 +255,8 @@ function editor(section, isNew) {
 				uci.set('network', name, 'route_lan', routeLan.checked ? '1' : '0');
 				uci.set('network', name, 'device_id', deviceID);
 				uci.set('network', name, 'workers', workerCount);
-				uci.set('network', name, 'vk_auth', 'teams');
+				uci.set('network', name, 'auth_mode', authMode.value);
+				uci.unset('network', name, 'vk_auth');
 				uci.unset('network', name, 'hash');
 				if (editorServerAccess)
 					uci.set('network', name, 'server_access', editorServerAccess);

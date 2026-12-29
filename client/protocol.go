@@ -8,6 +8,8 @@ import (
 	"time"
 )
 
+const maxWGConfigChunks = 41
+
 // The server's refusals, which both config requests answer the same way.
 // FATAL_AUTH is a prefix the rest of the client keys on: reconnecting clears
 // none of these, so a worker meeting one stops and the interface is told why
@@ -21,6 +23,8 @@ func deniedError(resp string) error {
 		return fmt.Errorf("FATAL_AUTH: the password has expired")
 	case "device_mismatch":
 		return fmt.Errorf("FATAL_AUTH: the password is bound to another device")
+	case "device_limit":
+		return fmt.Errorf("FATAL_AUTH: the device limit has been reached")
 	default:
 		return fmt.Errorf("FATAL_AUTH: access denied (%s)", reason)
 	}
@@ -29,6 +33,9 @@ func deniedError(resp string) error {
 // RequestConfig asks for the WireGuard config over the DTLS connection.
 func RequestConfig(conn net.Conn, localPort, deviceID, password string) (string, error) {
 	payload := fmt.Sprintf("GETCONF:%s|%s|%s", localPort, deviceID, password)
+	if netifdIsMRTT() {
+		payload += "|app-routing2"
+	}
 	if _, err := conn.Write([]byte(payload)); err != nil {
 		return "", fmt.Errorf("sending GETCONF: %w", err)
 	}
@@ -37,13 +44,16 @@ func RequestConfig(conn net.Conn, localPort, deviceID, password string) (string,
 	if err := conn.SetReadDeadline(time.Now().Add(45 * time.Second)); err != nil {
 		return "", fmt.Errorf("setting the deadline: %w", err)
 	}
+	defer conn.SetReadDeadline(time.Time{})
 	n, err := conn.Read(b)
-	_ = conn.SetReadDeadline(time.Time{})
 	if err != nil {
 		return "", fmt.Errorf("reading the config response: %w", err)
 	}
 
 	resp := string(b[:n])
+	if strings.HasPrefix(resp, "WGCONF2|") {
+		return readWGConfigChunks(conn, b, resp)
+	}
 	if resp == "NOCONF" {
 		return "", nil
 	}
@@ -53,6 +63,67 @@ func RequestConfig(conn net.Conn, localPort, deviceID, password string) (string,
 	}
 
 	return resp, nil
+}
+
+func readWGConfigChunks(conn net.Conn, buffer []byte, frame string) (string, error) {
+	var parts []string
+	count := 0
+
+	for attempts := 0; attempts < 5*maxWGConfigChunks; attempts++ {
+		fields := strings.SplitN(frame, "|", 4)
+		if len(fields) != 4 || fields[0] != "WGCONF2" || fields[3] == "" || len(fields[3]) > 800 {
+			return "", fmt.Errorf("malformed WireGuard config fragment")
+		}
+		index, indexErr := strconv.Atoi(fields[1])
+		frameCount, countErr := strconv.Atoi(fields[2])
+		if indexErr != nil || countErr != nil || frameCount < 2 ||
+			frameCount > maxWGConfigChunks || index < 0 || index >= frameCount {
+			return "", fmt.Errorf("invalid WireGuard config fragment index")
+		}
+		if parts == nil {
+			parts = make([]string, frameCount)
+			count = frameCount
+		}
+		if count != frameCount || (parts[index] != "" && parts[index] != fields[3]) {
+			return "", fmt.Errorf("conflicting WireGuard config fragments")
+		}
+		parts[index] = fields[3]
+		complete := true
+		for _, part := range parts {
+			if part == "" {
+				complete = false
+				break
+			}
+		}
+		if complete {
+			return strings.Join(parts, ""), nil
+		}
+
+		if err := conn.SetReadDeadline(time.Now().Add(5 * time.Second)); err != nil {
+			return "", fmt.Errorf("setting config fragment deadline: %w", err)
+		}
+		for {
+			n, err := conn.Read(buffer)
+			if err != nil {
+				return "", fmt.Errorf("reading config fragment: %w", err)
+			}
+			if isTunnelDataFrame(buffer[:n]) {
+				continue
+			}
+			frame = string(buffer[:n])
+			break
+		}
+	}
+
+	return "", fmt.Errorf("too many WireGuard config fragments")
+}
+
+func isTunnelDataFrame(b []byte) bool {
+	if len(b) > 0 && b[0] == 0xFF {
+		return true
+	}
+	return len(b) >= 20 && b[0]>>4 == 4 && b[0]&0x0f >= 5 &&
+		int(b[2])<<8|int(b[3]) == len(b)
 }
 
 // SendAuth sends the authorization command so the server can tie the connection to a device

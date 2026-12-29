@@ -1,4 +1,4 @@
-// Compares the _( ) strings in each view against the msgids in its catalog.
+// Compares each catalog against strings from every resource that uses it.
 //
 // The installation side of this project is Russian, so an untranslated string
 // is a real defect and an invisible one: LuCI falls back to the English source
@@ -15,6 +15,8 @@ const PAIRS = [
 	  'luci-proto-qwdtt/po/ru/qwdtt.po' ],
 	[ 'luci-proto-qwdtt/htdocs/luci-static/resources/view/qwdtt/status.js',
 	  'luci-proto-qwdtt/po/ru/qwdtt-status.po' ],
+	[ 'luci-app-mrtt/htdocs/luci-static/resources/protocol/mrtt.js',
+	  'luci-app-mrtt/po/ru/mrtt.po' ],
 	[ 'luci-app-mrtt/htdocs/luci-static/resources/view/mrtt/services.js',
 	  'luci-app-mrtt/po/ru/mrtt.po' ],
 ];
@@ -44,10 +46,19 @@ function msgids(path) {
 	return out;
 }
 
-let failed = false;
+const sourcesByCatalog = new Map();
 
 for (const [ js, po ] of PAIRS) {
-	const src = sources(js);
+	if (!sourcesByCatalog.has(po))
+		sourcesByCatalog.set(po, new Set());
+
+	for (const source of sources(js))
+		sourcesByCatalog.get(po).add(source);
+}
+
+let failed = false;
+
+for (const [ po, src ] of sourcesByCatalog) {
 	const cat = msgids(po);
 	const missing = [ ...src ].filter(s => !cat.has(s));
 	const orphaned = [ ...cat ].filter(s => !src.has(s));

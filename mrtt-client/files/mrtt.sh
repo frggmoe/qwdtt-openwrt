@@ -149,6 +149,7 @@ proto_mrtt_init_config() {
 	proto_config_add_int     "listen_port"
 	proto_config_add_boolean "route_lan"
 	proto_config_add_string  "password"
+	proto_config_add_string  "auth_mode"
 	proto_config_add_string  "server_access"
 	proto_config_add_string  "device_id"
 	proto_config_add_array   "hash"
@@ -156,7 +157,6 @@ proto_mrtt_init_config() {
 	proto_config_add_string  "go_dns"
 	proto_config_add_string  "obfs"
 	proto_config_add_string  "captcha_mode"
-	proto_config_add_string  "vk_auth"
 	proto_config_add_string  "vk_anon_path"
 	proto_config_add_string  "vk_creds_file"
 	proto_config_add_string  "config_file"
@@ -175,12 +175,12 @@ MRTT_PEER_PORT_wireguard=56000
 
 proto_mrtt_setup() {
 	local config="$1"
-	local mode peer_host peer_port listen_port password server_access device_id workers go_dns obfs
-	local captcha_mode vk_auth vk_anon_path vk_creds_file vk_client_id vk_client_secret vk_cookie
+	local mode peer_host peer_port listen_port password auth_mode server_access device_id workers go_dns obfs
+	local captcha_mode vk_anon_path vk_creds_file vk_client_id vk_client_secret vk_cookie
 	local config_file rate_down rate_up no_dtls turn_tcp hashes owner peer
 
 	json_get_vars mode peer_host peer_port listen_port password device_id workers go_dns obfs \
-		captcha_mode vk_auth vk_anon_path vk_creds_file vk_client_id vk_client_secret vk_cookie server_access \
+		captcha_mode auth_mode vk_anon_path vk_creds_file vk_client_id vk_client_secret vk_cookie server_access \
 		config_file rate_down rate_up no_dtls turn_tcp
 
 	mode="${mode:-wireguard}"
@@ -193,7 +193,29 @@ proto_mrtt_setup() {
 		return 1
 		;;
 	esac
-	vk_auth="${vk_auth:-teams}"
+	# The older UI wrote vk_auth=teams even when the client used server_access.
+	# Keep the server binding as the default for those existing services.
+	auth_mode="${auth_mode:-}"
+	if [ -z "$auth_mode" ]; then
+		[ -n "$server_access" ] && auth_mode=server || auth_mode=teams
+	fi
+	case "$auth_mode" in
+	server)
+		[ -n "$server_access" ] || {
+			logger -t mrtt "network.$config.auth_mode=server requires server_access from an MRTT link"
+			proto_notify_error "$config" "MISSING_SERVER_ACCESS"
+			proto_block_restart "$config"
+			return 1
+		}
+		;;
+	teams) ;;
+	*)
+		logger -t mrtt "network.$config.auth_mode must be server or teams"
+		proto_notify_error "$config" "INVALID_AUTH_MODE"
+		proto_block_restart "$config"
+		return 1
+		;;
+	esac
 	# The client wants one comma-separated -vk value; the list arrives
 	# space-separated and a VK hash contains no spaces.
 	json_get_values hashes "hash"
@@ -207,7 +229,7 @@ proto_mrtt_setup() {
 	}
 	# A VK Teams guest creates its own call, so it needs no link; the client
 	# replaces whatever -vk carries with its placeholder.
-	[ -n "$hashes" ] || { [ "$vk_auth" = teams ] || [ -n "$server_access" ]; } || {
+	[ -n "$hashes" ] || { [ "$auth_mode" = teams ] || [ -n "$server_access" ]; } || {
 		logger -t mrtt "network.$config.hash is empty"
 		proto_notify_error "$config" "MISSING_HASH"
 		proto_block_restart "$config"
@@ -243,19 +265,18 @@ proto_mrtt_setup() {
 		return 1
 	}
 
-	# The server knows the tunnel by this and nothing else, so there is no
-	# value to fall back to: a derived one would quietly reach the server as
-	# a different device than the operator named.
+	# The LuCI manager generates and persists this internal identifier; it is
+	# part of the server protocol, not an account or a user-entered device ID.
 	[ -n "$device_id" ] || {
-		logger -t mrtt "network.$config.device_id is not set"
-		proto_notify_error "$config" "MISSING_DEVICE_ID"
+		logger -t mrtt "network.$config has no generated service identifier"
+		proto_notify_error "$config" "MISSING_SERVICE_ID"
 		proto_block_restart "$config"
 		return 1
 	}
 	owner=$(device_id_owner "$config" "$device_id")
 	[ -z "$owner" ] || {
-		logger -t mrtt "network.$config: device_id $device_id is already used by $owner"
-		proto_notify_error "$config" "DUPLICATE_DEVICE_ID"
+		logger -t mrtt "network.$config: service identifier is already used by $owner"
+		proto_notify_error "$config" "DUPLICATE_SERVICE_ID"
 		proto_block_restart "$config"
 		return 1
 	}
@@ -289,7 +310,7 @@ proto_mrtt_setup() {
 	[ -z "$server_access" ] || proto_export "MRTT_SERVER_ACCESS=$server_access"
 	[ -z "$vk_client_id" ] || proto_export "MRTT_VK_CLIENT_ID=$vk_client_id"
 	[ -z "$vk_client_secret" ] || proto_export "MRTT_VK_CLIENT_SECRET=$vk_client_secret"
-	[ -z "$vk_cookie" ] || [ "$vk_auth" = teams ] || proto_export "MRTT_VK_COOKIE=$vk_cookie"
+	[ -z "$vk_cookie" ] || [ "$auth_mode" = teams ] || proto_export "MRTT_VK_COOKIE=$vk_cookie"
 
 	[ -n "$peer_port" ] || peer_port=$MRTT_PEER_PORT_wireguard
 	peer_host=${peer_host#[}
@@ -311,12 +332,12 @@ proto_mrtt_setup() {
 		-go-dns "${go_dns:-yandex}" \
 		-obfs "${obfs:-audio}" \
 		-captcha-mode "${captcha_mode:-auto}" \
-		-vk-auth "$vk_auth" \
+		-vk-auth "$auth_mode" \
 		-vk-anon-path "${vk_anon_path:-vkcalls}"
 	[ -z "$vk_creds_file" ] || set -- "$@" -vk-creds-file "$vk_creds_file"
 	# Not a "$config".* name, which teardown removes: the credentials live
 	# about 8 hours and are worth keeping across an ifdown/ifup.
-	if [ "$vk_auth" = teams ]; then
+	if [ "$auth_mode" = teams ]; then
 		mkdir -p "$MRTT_RUN_DIR"
 		set -- "$@" -teams-cache "$MRTT_RUN_DIR/teams-$config.json"
 	fi
