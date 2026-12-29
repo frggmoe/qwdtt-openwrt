@@ -8,8 +8,15 @@ on:
     branches: [main]
     # Still accepted, for re-releasing a commit whose tag already exists.
     tags: ['v*']
-  # Dispatch reaches the feed without spending a version.
+  # Dispatch reaches the feed without spending a version. Release publication
+  # requires an explicit opt-in.
   workflow_dispatch:
+    inputs:
+      publish_release:
+        description: Publish a signed GitHub Release for this package version
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -39,6 +46,7 @@ jobs:
         id: decide
         env:
           GH_TOKEN: ${{ github.token }}
+          PUBLISH_RELEASE: ${{ inputs.publish_release }}
         run: |
           set -eu
 
@@ -55,9 +63,14 @@ jobs:
 
           case "$GITHUB_EVENT_NAME:${GITHUB_REF:-}" in
           workflow_dispatch:*)
-            # Dispatch: rebuild and republish the feed, release nothing.
+            # Dispatch: rebuild; release only when explicitly requested.
             tag=v$cur
-            build=true; release=false ;;
+            build=true
+            if [ "${PUBLISH_RELEASE:-false}" = true ]; then
+              release=true
+            else
+              release=false
+            fi ;;
           *:refs/tags/v*)
             tag=$GITHUB_REF_NAME
             if [ "${tag#v}" != "$cur" ]; then
