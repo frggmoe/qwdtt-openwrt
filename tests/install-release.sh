@@ -10,10 +10,6 @@ die() {
 	exit 1
 }
 
-fetch() {
-	printf 'synthetic package\n' >"$2"
-}
-
 awk '
 	/^verify_release_asset\(\)/ { in_release=1 }
 	/^install_from_release\(\)/ { in_release=0 }
@@ -24,7 +20,7 @@ awk '
 RELEASE_VERSION=1.5.2
 RELEASE_ARCH=aarch64_cortex-a53
 RELEASE_TAG=v1.5.2
-RELEASES_BASE=https://github.com/frggmoe/qwdtt-openwrt/releases
+RELEASES_ASSETS_API=https://api.github.com/repos/frggmoe/qwdtt-openwrt/releases/assets
 RELEASE_DIR="$tmp/packages"
 mkdir -p "$RELEASE_DIR"
 RELEASE_CHECKSUMS="$tmp/SHA256SUMS"
@@ -36,6 +32,18 @@ mrtt-client-1.5.2-r1-aarch64_cortex-a53.apk
 luci-app-mrtt-1.5.2-r1.apk
 EOF
 )
+RELEASE_ASSET_IDS=$(cat <<'EOF'
+101
+102
+103
+104
+105
+EOF
+)
+
+fetch_release_asset() {
+	printf 'synthetic package\n' >"$2"
+}
 
 hash=$(printf 'synthetic package\n' | sha256sum | awk '{ print $1 }')
 for asset in $RELEASE_ASSET_NAMES; do
@@ -48,6 +56,12 @@ assert_asset() {
 		die "could not select $4"
 	[ "${actual##*/}" = "$4" ] || die "selected ${actual##*/}, expected $4"
 }
+
+[ "$(release_asset_id luci-app-mrtt-1.5.2-r1.apk)" = 105 ] ||
+	die "resolved the wrong GitHub API asset ID"
+if release_asset_id missing >/dev/null 2>&1; then
+	die "resolved an ID for an asset that does not exist"
+fi
 
 assert_asset qwdtt-client arch ipk qwdtt-client_1.5.2-r1_aarch64_cortex-a53.ipk
 assert_asset luci-proto-qwdtt noarch ipk luci-proto-qwdtt_1.5.2-r1_all.ipk

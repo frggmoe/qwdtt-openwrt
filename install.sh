@@ -19,9 +19,9 @@ REPO_OWNER=frggmoe
 REPO_NAME=qwdtt-openwrt
 REPO_URL="https://github.com/$REPO_OWNER/$REPO_NAME"
 FEED_BASE="https://${REPO_OWNER}.github.io/${REPO_NAME}"
-RELEASES_BASE="$REPO_URL/releases"
 RELEASES_URL="$REPO_URL/releases/latest"
 RELEASES_API="https://api.github.com/repos/$REPO_OWNER/$REPO_NAME/releases/latest"
+RELEASES_ASSETS_API="https://api.github.com/repos/$REPO_OWNER/$REPO_NAME/releases/assets"
 # The 25.12 and 24.10 in the feed URLs below are the release series
 # .github/openwrt-targets.json builds for; a new one has to be added in both.
 
@@ -96,6 +96,40 @@ verify_release_asset() {
 		die "release checksum failed for $name"
 }
 
+release_asset_id() {
+	local name="$1" candidate id index
+
+	index=1
+	while IFS= read -r candidate; do
+		if [ "$candidate" = "$name" ]; then
+			id=$(printf '%s\n' "$RELEASE_ASSET_IDS" | sed -n "${index}p")
+			case "$id" in
+			''|*[!0-9]*) return 1 ;;
+			esac
+			printf '%s\n' "$id"
+			return 0
+		fi
+		index=$((index + 1))
+	done <<EOF
+$RELEASE_ASSET_NAMES
+EOF
+	return 1
+}
+
+fetch_release_asset() {
+	local name="$1" dest="$2" id url
+
+	id=$(release_asset_id "$name") || return 1
+	url="$RELEASES_ASSETS_API/$id"
+	if command -v curl >/dev/null 2>&1; then
+		curl -fsSL -H 'Accept: application/octet-stream' -o "$dest" "$url"
+	elif command -v wget >/dev/null 2>&1; then
+		wget --header='Accept: application/octet-stream' -O "$dest" "$url"
+	else
+		die "neither wget nor curl is available."
+	fi
+}
+
 release_asset_path() {
 	local package="$1" kind="$2" format="$3" candidate asset path
 
@@ -134,7 +168,7 @@ EOF
 	[ -n "$asset" ] || return 1
 
 	path="$RELEASE_DIR/$asset"
-	fetch "$RELEASES_BASE/download/$RELEASE_TAG/$asset" "$path" || return 1
+	fetch_release_asset "$asset" "$path" || return 1
 	verify_release_asset "$path"
 	printf '%s\n' "$path"
 }
@@ -167,8 +201,10 @@ install_from_release() {
 	esac
 	RELEASE_ASSET_NAMES=$(jsonfilter -i "$RELEASE_JSON" -e '@.assets[*].name' 2>/dev/null || true)
 	[ -n "$RELEASE_ASSET_NAMES" ] || die "GitHub release $RELEASE_TAG has no package assets"
-	fetch "$RELEASES_BASE/download/$RELEASE_TAG/SHA256SUMS" "$RELEASE_CHECKSUMS" ||
-		die "checksum manifest missing from GitHub release $RELEASE_TAG"
+	RELEASE_ASSET_IDS=$(jsonfilter -i "$RELEASE_JSON" -e '@.assets[*].id' 2>/dev/null || true)
+	[ -n "$RELEASE_ASSET_IDS" ] || die "GitHub release $RELEASE_TAG has no downloadable assets"
+	fetch_release_asset SHA256SUMS "$RELEASE_CHECKSUMS" ||
+		die "cannot download checksum manifest from GitHub release $RELEASE_TAG"
 
 	set --
 	for package in qwdtt-client mrtt-client; do
