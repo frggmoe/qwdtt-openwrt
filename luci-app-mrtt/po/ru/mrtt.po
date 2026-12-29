@@ -11,6 +11,9 @@ msgstr "Добавить сервис MRTT"
 msgid "Raw-IP tunnel"
 msgstr "RAW-IP-туннель"
 
+msgid "WireGuard relay"
+msgstr "Ретранслятор WireGuard"
+
 msgid "Tunnel mode"
 msgstr "Режим туннеля"
 
@@ -149,5 +152,5 @@ msgstr "Браузер не может создать идентификатор
 msgid "Import an MRTT link with a server-linked account, or select VK Teams."
 msgstr "Импортируйте ссылку MRTT с привязанным аккаунтом или выберите VK Teams."
 
-msgid "MRTT service (manage in Applications > Services)"
-msgstr "Сервис MRTT (управление в Приложения > Сервисы)"
+msgid "MRTT relay (manage in Applications > Services)"
+msgstr "Ретранслятор MRTT (управление в Приложения > Сервисы)"
