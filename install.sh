@@ -22,6 +22,7 @@ FEED_BASE="https://${REPO_OWNER}.github.io/${REPO_NAME}"
 RELEASES_URL="$REPO_URL/releases/latest"
 RELEASES_API="https://api.github.com/repos/$REPO_OWNER/$REPO_NAME/releases/latest"
 RELEASES_ASSETS_API="https://api.github.com/repos/$REPO_OWNER/$REPO_NAME/releases/assets"
+RELEASE_SIGNING_KEY_URL="https://raw.githubusercontent.com/$REPO_OWNER/$REPO_NAME/main/keys/qwdtt-usign.pub"
 # The 25.12 and 24.10 in the feed URLs below are the release series
 # .github/openwrt-targets.json builds for; a new one has to be added in both.
 
@@ -94,6 +95,19 @@ verify_release_asset() {
 	printf '%s\n' "$record" >"$RELEASE_DIR/checksum"
 	(cd "$RELEASE_DIR" && sha256sum -c checksum >/dev/null) ||
 		die "release checksum failed for $name"
+}
+
+verify_release_signature() {
+	local signature="$RELEASE_DIR/SHA256SUMS.sig" public_key="$RELEASE_DIR/qwdtt-usign.pub"
+
+	command -v usign >/dev/null 2>&1 ||
+		die "usign is required to verify the GitHub release signature"
+	fetch "$RELEASE_SIGNING_KEY_URL" "$public_key" ||
+		die "cannot download the GitHub release verification key"
+	fetch_release_asset SHA256SUMS.sig "$signature" ||
+		die "GitHub release has no checksum-manifest signature"
+	usign -V -m "$RELEASE_CHECKSUMS" -p "$public_key" -x "$signature" >/dev/null 2>&1 ||
+		die "GitHub release checksum-manifest signature is invalid"
 }
 
 release_asset_id() {
@@ -205,6 +219,7 @@ install_from_release() {
 	[ -n "$RELEASE_ASSET_IDS" ] || die "GitHub release $RELEASE_TAG has no downloadable assets"
 	fetch_release_asset SHA256SUMS "$RELEASE_CHECKSUMS" ||
 		die "cannot download checksum manifest from GitHub release $RELEASE_TAG"
+	verify_release_signature
 
 	set --
 	for package in qwdtt-client mrtt-client; do
@@ -230,8 +245,8 @@ install_from_release() {
 	case "$format" in
 	apk)
 		apk update || warn "apk update could not read every feed; carrying on"
-		# APKs are checksummed against the release manifest; OpenWrt packages
-		# themselves are signed only when installed from the signed feed.
+		# The signed checksum manifest authenticates release assets. APK files
+		# themselves are only signed as part of the native APK feed.
 		apk add --upgrade --allow-untrusted "$@"
 		;;
 	ipk)
@@ -411,8 +426,9 @@ Next steps
        uci set network.qwdtt0.device_id='DEVICE_ID'
        uci set network.qwdtt0.password='CONNECTION_PASSWORD'
 
-  For MRTT, open Applications -> Services -> MRTT, add a WireGuard service,
-  import its mrtt:// link, and set a unique device ID. MRTT uses a separate
+  For MRTT, open Applications -> Services -> MRTT, add a service, choose
+  WireGuard or Raw-IP, then import its mrtt:// link. Raw-IP needs the server's
+  separate -listen-raw UDP listener and its exact port. MRTT uses a separate
   client package and firewall namespace so it can coexist with qWDTT.
 
   To send qWDTT LAN traffic into its RAW tunnel:

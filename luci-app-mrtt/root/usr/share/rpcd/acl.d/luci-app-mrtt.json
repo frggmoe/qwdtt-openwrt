@@ -1,6 +1,6 @@
 {
 	"luci-app-mrtt": {
-		"description": "Manage MRTT WireGuard services",
+		"description": "Manage MRTT services",
 		"read": {
 			"ubus": {
 				"luci.mrtt": [ "parseLink" ],

@@ -1,8 +1,7 @@
 #!/bin/sh
 # The netifd protocol handler for MRTT. netifd owns the interface and
-# supervises the client; the client answers with the tunnel's address through
-# /lib/netifd/mrtt-up.sh once the server has assigned one, because none of it
-# is known before then.
+# supervises the client; a raw tunnel reports its address through
+# /lib/netifd/mrtt-up.sh once the server has assigned one.
 
 [ -n "$INCLUDE_ONLY" ] || {
 	. /lib/functions.sh
@@ -169,15 +168,15 @@ proto_mrtt_init_config() {
 	proto_config_add_boolean "turn_tcp"
 }
 
-# MRTT supports WireGuard only. The local UDP endpoint differs from qWDTT's
-# endpoint so both packages can coexist.
+# The local WireGuard endpoint differs from qWDTT's so both packages can
+# coexist. Raw mode uses the server's separately configured raw listener.
 MRTT_PEER_PORT_wireguard=56000
 
 proto_mrtt_setup() {
 	local config="$1"
 	local mode peer_host peer_port listen_port password auth_mode server_access device_id workers go_dns obfs
 	local captcha_mode vk_anon_path vk_creds_file vk_client_id vk_client_secret vk_cookie
-	local config_file rate_down rate_up no_dtls turn_tcp hashes owner peer
+	local config_file rate_down rate_up no_dtls turn_tcp hashes owner peer ip4table
 
 	json_get_vars mode peer_host peer_port listen_port password device_id workers go_dns obfs \
 		captcha_mode auth_mode vk_anon_path vk_creds_file vk_client_id vk_client_secret vk_cookie server_access \
@@ -185,9 +184,9 @@ proto_mrtt_setup() {
 
 	mode="${mode:-wireguard}"
 	case "$mode" in
-	wireguard) ;;
+	wireguard|rawtun) ;;
 	*)
-		logger -t mrtt "network.$config.mode is $mode; MRTT supports WireGuard only"
+		logger -t mrtt "network.$config.mode is invalid: $mode"
 		proto_notify_error "$config" "INVALID_MODE"
 		proto_block_restart "$config"
 		return 1
@@ -256,14 +255,19 @@ proto_mrtt_setup() {
 		proto_block_restart "$config"
 		return 1
 	}
-	# The generated carrier is named ${config}_wg and must fit Linux's
-	# 15-character interface name limit.
-	[ ${#config} -le 12 ] || {
+	# WireGuard gets a second, generated interface named ${config}_wg.
+	if [ "$mode" = wireguard ] && [ ${#config} -gt 12 ]; then
 		logger -t mrtt "network.$config: the name is too long for its WireGuard carrier"
 		proto_notify_error "$config" "WG_CARRIER_NAME_TOO_LONG"
 		proto_block_restart "$config"
 		return 1
-	}
+	fi
+	if [ "$mode" = rawtun ] && [ ${#config} -gt 15 ]; then
+		logger -t mrtt "network.$config: the name is longer than 15 characters, which cannot be a TUN device"
+		proto_notify_error "$config" "NAME_TOO_LONG"
+		proto_block_restart "$config"
+		return 1
+	fi
 
 	# The LuCI manager generates and persists this internal identifier; it is
 	# part of the server protocol, not an account or a user-entered device ID.
@@ -288,6 +292,32 @@ proto_mrtt_setup() {
 			proto_block_restart "$config"
 			return 1
 		}
+		peer_port="${peer_port:-$MRTT_PEER_PORT_wireguard}"
+	else
+		case "$peer_port" in
+		''|*[!0-9]*)
+			logger -t mrtt "network.$config.peer_port must be set to the MRTT raw listener port"
+			proto_notify_error "$config" "MISSING_RAW_PORT"
+			proto_block_restart "$config"
+			return 1
+			;;
+		esac
+		[ "$peer_port" -ge 1 ] && [ "$peer_port" -le 65535 ] || {
+			logger -t mrtt "network.$config.peer_port is outside 1-65535"
+			proto_notify_error "$config" "INVALID_PEER_PORT"
+			proto_block_restart "$config"
+			return 1
+		}
+		config_load network
+		config_get ip4table "$config" ip4table
+		case "$ip4table" in
+		''|main|0|254|*[!0-9]*)
+			logger -t mrtt "network.$config: raw mode needs its own numeric ip4table, not the main table"
+			proto_notify_error "$config" "MISSING_IP4TABLE"
+			proto_block_restart "$config"
+			return 1
+			;;
+		esac
 	fi
 
 	# INTERFACE is what the up-script reports against and what tags the
@@ -323,7 +353,12 @@ proto_mrtt_setup() {
 	# Built with set -- rather than one expansion per option: a value that
 	# happens to contain a space stays a single argument, and no shell ever
 	# re-parses the password.
-	set -- -netifd -mode vpn -listen "127.0.0.2:${listen_port:-9000}"
+	set -- -netifd
+	if [ "$mode" = wireguard ]; then
+		set -- "$@" -mode vpn -listen "127.0.0.2:${listen_port:-9000}"
+	else
+		set -- "$@" -mode rawtun -tun-name "$config"
+	fi
 	set -- "$@" \
 		-peer "$peer" \
 		-vk "$hashes" \
@@ -348,27 +383,30 @@ proto_mrtt_setup() {
 	[ "$no_dtls" != 1 ] || set -- "$@" -notls
 	[ "$turn_tcp" != 1 ] || set -- "$@" -turn-tcp
 
-	# Before the client, not after: the client is what reports the WireGuard
-	# interface up - through /lib/netifd/mrtt-relay-up.sh, once its relay holds
-	# the local port - and netifd refuses an update naming a device that does
-	# not exist yet. Failing here also costs nothing to unwind, because nothing
-	# has been started.
-	relay_device "$config" || {
-		logger -t mrtt "network.$config: cannot create the placeholder device"
-		proto_notify_error "$config" "NO_RELAY_DEVICE"
-		return 1
-	}
+	# WireGuard has no address to wait for, so its client needs a placeholder
+	# device before it can report the relay up. Raw mode creates the TUN itself
+	# and reports its assigned address through mrtt-up.sh.
+	if [ "$mode" = wireguard ]; then
+		relay_device "$config" || {
+			logger -t mrtt "network.$config: cannot create the placeholder device"
+			proto_notify_error "$config" "NO_RELAY_DEVICE"
+			return 1
+		}
+	fi
 
 	proto_run_command "$config" "$CLIENT" "$@"
 
-	# The client reports the tunnel up once its relay is listening.
+	# The client reports either the relay or the raw TUN up when ready.
 }
 
 proto_mrtt_teardown() {
 	local config="$1"
 
 	proto_kill_command "$config"
-	drop_device "$config"
+	# Keep a raw TUN across the client restart netifd performs on reconnect;
+	# deleting it would change its interface index. A switch to WireGuard drops
+	# the old TUN because the current UCI mode is no longer rawtun.
+	[ "$(uci -q get "network.$config.mode")" = rawtun ] || drop_device "$config"
 	# What the up-script and the client left for the status page to read. All
 	# of it describes a tunnel that is gone: the counter baseline would be
 	# subtracted from whatever took the device's name next, and the WireGuard
