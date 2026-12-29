@@ -152,6 +152,17 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Check out OpenWrt SDK action
+        uses: actions/checkout@v7
+        with:
+          repository: openwrt/gh-action-sdk
+          ref: 7fc2640243284ecc44f4a9c3f749a61746ee02cb
+          path: .github/actions/openwrt-sdk
+          persist-credentials: false
+
+      - name: Enable the SDK download host override
+        run: sh .github/scripts/forward-sdk-file-host.sh .github/actions/openwrt-sdk https://downloads.cdn.openwrt.org
+
       - name: Set up Go
         uses: actions/setup-go@v7
         with:
@@ -193,6 +204,9 @@ jobs:
 
       - name: GitHub release installer assets
         run: sh tests/install-release.sh
+
+      - name: OpenWrt SDK download host
+        run: sh tests/sdk-action-host.sh
 
       - name: MRTT LuCI view syntax
         run: node --check luci-app-mrtt/htdocs/luci-static/resources/view/mrtt/services.js
@@ -255,9 +269,7 @@ jobs:
         id: sdk
         # The SDK downloads itself and its feeds, so one network failure would sink the release.
         continue-on-error: true
-        # Pinned, not @main: the entrypoint decides how the feed is wired and what is built.
-        # build.sh pins the same tag.
-        uses: openwrt/gh-action-sdk@v11
+        uses: ./.github/actions/openwrt-sdk
         env:
           CONTAINER: ghcr.io/openwrt/sdk
           ARCH: ${{ matrix.arch }}
@@ -272,7 +284,7 @@ jobs:
 
       - name: Build with the OpenWrt SDK, second attempt
         if: steps.sdk.outcome == 'failure'
-        uses: openwrt/gh-action-sdk@v11
+        uses: ./.github/actions/openwrt-sdk
         env:
           CONTAINER: ghcr.io/openwrt/sdk
           ARCH: ${{ matrix.arch }}
@@ -373,6 +385,19 @@ jobs:
     steps:
       - name: Check out
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Check out OpenWrt SDK action
+        uses: actions/checkout@v7
+        with:
+          repository: openwrt/gh-action-sdk
+          ref: 7fc2640243284ecc44f4a9c3f749a61746ee02cb
+          path: .github/actions/openwrt-sdk
+          persist-credentials: false
+
+      - name: Enable the SDK download host override
+        run: sh .github/scripts/forward-sdk-file-host.sh .github/actions/openwrt-sdk https://downloads.cdn.openwrt.org
 
       - name: Set up Go
         uses: actions/setup-go@v7
@@ -399,7 +424,7 @@ jobs:
         id: sdk
         # The SDK downloads itself and its feeds, so one network failure would sink the release.
         continue-on-error: true
-        uses: openwrt/gh-action-sdk@v11
+        uses: ./.github/actions/openwrt-sdk
         env:
           CONTAINER: ghcr.io/openwrt/sdk
           ARCH: ${{ matrix.sdk }}
@@ -413,7 +438,7 @@ jobs:
 
       - name: Build with the OpenWrt SDK, second attempt
         if: steps.sdk.outcome == 'failure'
-        uses: openwrt/gh-action-sdk@v11
+        uses: ./.github/actions/openwrt-sdk
         env:
           CONTAINER: ghcr.io/openwrt/sdk
           ARCH: ${{ matrix.sdk }}
